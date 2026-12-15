@@ -266,6 +266,38 @@ test(
       (await call('playback/progress', undefined, 'PUT', progress)).status,
       401,
     );
+    const preferences = {
+      volume: 0.5,
+      muted: false,
+      speed: 1.25,
+      subtitleLanguage: 'es',
+      autoplayNext: true,
+    };
+    assert.equal(await (await call('playback/preferences', b)).json(), null);
+    assert.equal(
+      (await call('playback/preferences', a, 'PUT', preferences)).status,
+      200,
+    );
+    assert.deepEqual(
+      await (await call('playback/preferences', a)).json(),
+      preferences,
+    );
+    assert.equal(await (await call('playback/preferences', b)).json(), null);
+    assert.equal(
+      (
+        await call('playback/preferences', a, 'PUT', {
+          ...preferences,
+          volume: 2,
+        })
+      ).status,
+      400,
+    );
+    const specification = await (await call('openapi.json')).json();
+    assert.ok(specification.paths['/v1/playback/progress'].put.requestBody);
+    assert.equal(
+      specification.components.securitySchemes.bearerAuth.scheme,
+      'bearer',
+    );
     const sessions = (await (
       await call('account/sessions', a)
     ).json()) as Array<{ id: string; current: boolean }>;

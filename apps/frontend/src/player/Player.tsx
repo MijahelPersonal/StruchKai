@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MediaWindowRequest } from '@struchkai/contracts';
+import {
+  parsePlayerPreferences,
+  type PlayerPreferences,
+  type MediaWindowRequest,
+} from '@struchkai/contracts';
 import { subtitleToVtt } from '@struchkai/playback';
 import { MediaEngine } from './engine.js';
 import { openMediaFiles, localHls, type LocalEpisode } from './files.js';
@@ -17,6 +21,43 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     [auto, setAuto] = useState(false),
     [revision, setRevision] = useState(0),
     [subtitle, setSubtitle] = useState<string | null>(null);
+  const [preferences, setPreferences] = useState<PlayerPreferences>({
+    volume: 1,
+    muted: false,
+    speed: 1,
+    subtitleLanguage: null,
+    autoplayNext: false,
+  });
+  const autoplayPending = useRef(false);
+  const choiceGeneration = useRef(0);
+  useEffect(() => {
+    let live = true;
+    void window.struchkaiAuth
+      ?.run('player-preferences')
+      .then((reply) => {
+        if (live && reply.data && !Array.isArray(reply.data)) {
+          const p = parsePlayerPreferences(reply.data);
+          setPreferences(p);
+          setAuto(p.autoplayNext);
+        }
+      })
+      .catch(() => {
+        if (live)
+          setMessage(
+            'Preferencias no disponibles; se usan los valores iniciales',
+          );
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (video.current) {
+      video.current.volume = preferences.volume;
+      video.current.muted = preferences.muted;
+      video.current.playbackRate = preferences.speed;
+    }
+  }, [preferences]);
   const active = episodes[index];
   const [bindings, setBindings] = useState<Record<string, string>>({});
   const episodeId = active
@@ -41,7 +82,8 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
   );
   useEffect(() => {
     const v = video.current;
-    if (!v || !episodeId) return;
+    if (!v || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(episodeId))
+      return;
     let stopped = false;
     const save = async () => {
       if (!v.duration || !Number.isFinite(v.duration)) return;
@@ -123,19 +165,29 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     return () => engine.current?.destroy();
   }, [active]);
   async function choose(files: File[]) {
+    const generation = ++choiceGeneration.current;
+    await saveRef.current();
+    if (generation !== choiceGeneration.current) return;
+    autoplayPending.current = false;
     engine.current?.destroy();
     cleanup.current();
     setEpisodes([]);
     setBindings({});
+    let revoke = () => {};
     try {
       const opened = openMediaFiles(files);
-      cleanup.current = opened.revoke;
+      revoke = opened.revoke;
+      cleanup.current = revoke;
       const hls = await localHls(files, opened.map, opened.urls);
+      if (generation !== choiceGeneration.current) {
+        revoke();
+        return;
+      }
       setEpisodes([...opened.episodes, ...hls]);
       setIndex(0);
     } catch (error) {
-      cleanup.current();
-      setMessage(String(error));
+      revoke();
+      if (generation === choiceGeneration.current) setMessage(String(error));
     }
   }
   const seek = (delta: number) => {
@@ -217,6 +269,18 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
               : 0,
           )
         }
+        onCanPlay={() => {
+          if (autoplayPending.current && video.current) {
+            autoplayPending.current = false;
+            void video.current
+              .play()
+              .catch(() =>
+                setMessage(
+                  'Pulsa reproducir para continuar con el siguiente episodio',
+                ),
+              );
+          }
+        }}
         onWaiting={() => setMessage('Almacenando en búfer…')}
         onPlaying={() => setMessage('Reproduciendo')}
         onPause={() => setMessage('En pausa')}
@@ -226,7 +290,10 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
           )
         }
         onEnded={() => {
-          if (auto && index + 1 < episodes.length) setIndex(index + 1);
+          if (auto && index + 1 < episodes.length) {
+            autoplayPending.current = true;
+            setIndex(index + 1);
+          }
         }}
         onKeyDown={(event) => {
           if (event.key === ' ') {
@@ -294,16 +361,18 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
           min={0}
           max={1}
           step={0.05}
-          defaultValue={1}
+          value={preferences.volume}
           onChange={(event) => {
-            if (video.current)
-              video.current.volume = Number(event.target.value);
+            setPreferences({
+              ...preferences,
+              volume: Number(event.target.value),
+            });
           }}
         />
       </label>
       <button
         onClick={() => {
-          if (video.current) video.current.muted = !video.current.muted;
+          setPreferences({ ...preferences, muted: !preferences.muted });
         }}
       >
         Silenciar
@@ -311,10 +380,12 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
       <label>
         Velocidad{' '}
         <select
-          defaultValue="1"
+          value={preferences.speed}
           onChange={(event) => {
-            if (video.current)
-              video.current.playbackRate = Number(event.target.value);
+            setPreferences({
+              ...preferences,
+              speed: Number(event.target.value),
+            });
           }}
         >
           {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((speed) => (
@@ -354,7 +425,7 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
               </option>
             ))
           ) : (
-            <option>Pista original</option>
+            <option>Sin pistas alternativas informadas</option>
           )}
         </select>
       </label>
@@ -392,6 +463,36 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
       >
         Activar / desactivar subtítulos
       </button>
+      <button
+        onClick={() =>
+          void window.struchkaiAuth
+            ?.run('player-set-preferences', {
+              ...preferences,
+              autoplayNext: auto,
+            })
+            .then((reply) =>
+              setMessage(
+                reply.error ??
+                  (reply.data
+                    ? 'Preferencias guardadas para este perfil'
+                    : 'Inicia sesión para guardar preferencias'),
+              ),
+            )
+            .catch(() => setMessage('No se pudieron guardar preferencias'))
+        }
+      >
+        Guardar preferencias
+      </button>
+      <label>
+        Fuente disponible{' '}
+        <select aria-label="Fuente de reproducción" disabled={!active}>
+          <option>
+            {active
+              ? 'Archivo local autorizado'
+              : 'Sin reproducción autorizada seleccionada'}
+          </option>
+        </select>
+      </label>
       <label>
         Episodio{' '}
         <select

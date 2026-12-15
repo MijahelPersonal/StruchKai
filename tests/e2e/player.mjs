@@ -11,12 +11,11 @@ try {
     args: ['--user-data-dir=' + dir, 'apps/desktop'],
   });
   const main = await authenticatedDesktop(app);
+  const created = app.waitForEvent('window', { predicate: (p) => p !== main });
   await main
     .getByRole('button', { name: 'Abrir reproductor de archivos autorizados' })
     .click();
-  const page = await app.waitForEvent('window', {
-    predicate: (p) => p !== main,
-  });
+  const page = await created;
   await page
     .getByRole('region', { name: 'Reproductor', exact: true })
     .waitFor();

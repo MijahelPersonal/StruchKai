@@ -122,7 +122,7 @@ export function parseMediaWindowRequest(input: unknown): MediaWindowRequest {
     Object.keys(v).some(
       (k) => !['kind', 'title', 'episodeId', 'number', 'language'].includes(k),
     ) ||
-    !['player', 'reader'].includes(String(v.kind)) ||
+    (v.kind !== 'player' && v.kind !== 'reader') ||
     typeof v.title !== 'string' ||
     !v.title.trim() ||
     v.title.length > 200 ||

@@ -1,3 +1,4 @@
+import { playbackPaths } from './modules/playback/playback.openapi.js';
 import { Controller, Get } from '@nestjs/common';
 import { automationPaths } from './modules/automation/automation.openapi.js';
 import { externalOpenApi } from './modules/providers/external.openapi.js';
@@ -333,9 +334,13 @@ export class OpenApiController {
         ...document.paths,
         ...externalOpenApi.paths,
         ...automationPaths,
+        ...playbackPaths,
       },
       components: {
         ...document.components,
+        securitySchemes: {
+          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        },
         schemas: { ...document.components.schemas, ...externalOpenApi.schemas },
       },
     };

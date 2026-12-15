@@ -2,7 +2,7 @@ import { WindowManager } from './windows.js';
 import { registerAuth } from './auth.js';
 import { registerCatalog } from './catalog.js';
 import { loadDesktopEnvironment } from './environment.js';
-import { app, BrowserWindow, session } from 'electron';
+import { app, type BrowserWindow, session } from 'electron';
 import { fileURLToPath } from 'node:url';
 app.setName('StruchKai');
 if (process.platform === 'win32')
@@ -16,14 +16,33 @@ const localUrl = 'http://127.0.0.1:5173';
 const renderer = fileURLToPath(
   new URL('../../frontend/dist/index.html', import.meta.url),
 );
+let mainWindow: BrowserWindow | undefined;
 app.on('window-all-closed', () => app.quit());
 async function start() {
   await app.whenReady();
   const browserSession = session.fromPartition('struchkai-renderer');
+  const playerUrl =
+    (dev
+      ? localUrl + '/'
+      : new URL('../../frontend/dist/index.html', import.meta.url).href) +
+    '#player';
   browserSession.setPermissionRequestHandler(
-    (_contents, _permission, callback) => callback(false),
+    (contents, permission, callback, details) => {
+      callback(
+        permission === 'fullscreen' &&
+          details.isMainFrame &&
+          details.requestingUrl === playerUrl &&
+          contents.mainFrame.url === playerUrl,
+      );
+    },
   );
-  browserSession.setPermissionCheckHandler(() => false);
+  browserSession.setPermissionCheckHandler(
+    (contents, permission, _origin, details) =>
+      permission === 'fullscreen' &&
+      details.isMainFrame &&
+      details.requestingUrl === playerUrl &&
+      contents?.mainFrame.url === playerUrl,
+  );
   browserSession.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (details, callback) => {
@@ -52,6 +71,7 @@ async function start() {
     auth.account(),
   );
   const window = windows.create('main');
+  mainWindow = window;
   const auth = registerAuth(window, rendererUrl, smoke, {
     trusted: (event) => windows.trusted(event),
     invalidate: () => windows.invalidate(),
@@ -84,7 +104,7 @@ async function start() {
 }
 
 app.on('second-instance', () => {
-  const window = BrowserWindow.getAllWindows()[0];
+  const window = mainWindow;
   if (window?.isMinimized()) window.restore();
   window?.show();
   window?.focus();

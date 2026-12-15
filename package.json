@@ -36,7 +36,8 @@
     "db:seed": "npm run build:shared && npm run db:seed -w @struchkai/database",
     "test:oidc": "node tests/e2e/keycloak.mjs",
     "test:windows": "npm run build -w @struchkai/contracts -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/windows.mjs",
-    "test:media": "npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/media-formats.mjs"
+    "test:media": "npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/media-formats.mjs",
+    "test:player-progress": "npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/progress-window.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

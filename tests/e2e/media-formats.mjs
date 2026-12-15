@@ -84,6 +84,33 @@ try {
     buffer: mp4,
   });
   await verify('MP4 H264');
+  await page
+    .getByRole('button', { name: 'Pantalla completa', exact: true })
+    .click();
+  await page.waitForFunction(() =>
+    Boolean(globalThis.document.fullscreenElement),
+  );
+  await page.evaluate(() => globalThis.document.exitFullscreen());
+  await page.getByLabel('WebVTT local', { exact: true }).setInputFiles({
+    name: 'own.vtt',
+    mimeType: 'text/vtt',
+    buffer: Buffer.from(
+      'WEBVTT\n\n00:00.000 --> 00:02.000\nSubtítulo original\n',
+    ),
+  });
+  await page.waitForFunction(
+    () =>
+      globalThis.document.querySelector('video').textTracks[0]?.cues?.length >
+      0,
+  );
+  await page
+    .getByRole('button', { name: 'Activar / desactivar subtítulos' })
+    .click();
+  assert.equal(
+    await page.locator('video').evaluate((v) => v.textTracks[0].mode),
+    'disabled',
+  );
+  console.info('Pantalla completa y subtítulos WebVTT reales aprobados.');
   let boundary = -1;
   for (let offset = 0; offset + 8 <= mp4.length;) {
     const size = mp4.readUInt32BE(offset),
@@ -136,6 +163,43 @@ try {
     buffer: mp4,
   });
   await verify('Recuperación tras archivo dañado');
+  // A slow old manifest must not replace a more recent explicit file selection.
+  await page.evaluate(() => {
+    const text = globalThis.File.prototype.text;
+    globalThis.File.prototype.text = async function () {
+      if (this.name.endsWith('.m3u8'))
+        await new Promise((r) => setTimeout(r, 500));
+      return text.call(this);
+    };
+  });
+  await input.setInputFiles([
+    {
+      name: 'slow.m3u8',
+      mimeType: 'application/vnd.apple.mpegurl',
+      buffer: Buffer.from(playlist),
+    },
+    {
+      name: 'init.m4s',
+      mimeType: 'video/mp4',
+      buffer: mp4.subarray(0, boundary),
+    },
+    {
+      name: 'segment.m4s',
+      mimeType: 'video/mp4',
+      buffer: mp4.subarray(boundary),
+    },
+  ]);
+  await input.setInputFiles({
+    name: 'latest.mp4',
+    mimeType: 'video/mp4',
+    buffer: mp4,
+  });
+  await page.waitForFunction(
+    () => globalThis.document.querySelector('h3')?.textContent === 'latest.mp4',
+  );
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator('h3').textContent(), 'latest.mp4');
+  await verify('Selección multimedia concurrente');
 } finally {
   await app?.close();
   await rm(dir, { recursive: true, force: true });

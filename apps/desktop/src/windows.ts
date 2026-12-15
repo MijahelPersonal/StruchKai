@@ -53,6 +53,7 @@ export class WindowManager {
           await this.open(request, profile.profileId, epoch);
           return { data: true };
         } catch {
+          if (action === 'context') this.invalidate();
           return {
             error:
               'No se pudo abrir la ventana privada. Comprueba la sesión y los servicios.',
@@ -155,7 +156,13 @@ export class WindowManager {
     }
   }
   private flush(window: BrowserWindow): Promise<void> {
-    if (window.isDestroyed()) return Promise.resolve();
+    if (
+      window.isDestroyed() ||
+      ![...this.entries.values()].some(
+        (entry) => entry.window === window && entry.context?.kind === 'player',
+      )
+    )
+      return Promise.resolve();
     return new Promise((resolve) => {
       const channel = 'struchkai:window-flushed';
       const done = () => {

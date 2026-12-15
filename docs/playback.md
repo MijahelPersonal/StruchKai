@@ -12,20 +12,13 @@ El motor usa APIs de navegador y puede reutilizarse en web; el puente autenticad
 
 La migración aditiva 0005 reutiliza watch_progress/watch_history, añade duración, completado y fecha actualizada. El idempotency key es client_event_id por perfil. El perfil sale del bearer validado, no del cuerpo enviado. Las preferencias se guardan en user_profiles.preferences.player sin reemplazar las otras preferencias. Se aplicó `infra/postgres-playback-grants.sql` a la base local dedicada.
 
-Rutas autenticadas: GET `/v1/playback/progress/{UUID}`, PUT `/v1/playback/progress`, GET `/v1/playback/history`, GET/PUT `/v1/playback/preferences`. El guardado valida duración, posición, UUID y campos. La UI dispone de un vínculo manual con el UUID de episodio; guarda cada 15 segundos y en pausa/cierre/cambio, y recupera la posición al vincularlo. La resolución automática desde fichas y la presentación de continuar viendo aún no están terminadas.
+Rutas autenticadas: GET `/v1/playback/progress/{UUID}`, PUT `/v1/playback/progress`, GET `/v1/playback/history`, GET/PUT `/v1/playback/preferences`. El guardado valida duración, posición, UUID y campos. La UI dispone de un vínculo manual con el UUID de episodio; guarda cada 15 segundos y en pausa/cierre/cambio, y recupera la posición al vincularlo. Las fichas resuelven automáticamente el UUID del episodio. Inicio permite continuar viendo mediante selección explícita del archivo autorizado.
 
-## Verificaciones ejecutadas
+## Estado y límites
 
-- Typecheck y lint correctos. Se corrigió el global MediaRecorder del ensayo para ESLint.
-- Format check, build, npm test, test:catalog y test:desktop ejecutados correctamente antes del último ajuste de progreso; el reproductor se recompiló y volvió a probar después.
-- `npm run test:player`: genera un vídeo WebM original mediante canvas/MediaRecorder, lo abre como archivo y verifica decodificación en Electron, avance real del reloj, pausa, volumen y limpieza de src al cerrar. No es una simulación de HTMLVideoElement.
-- Contratos: posiciones/duración inválidas, UUID y procesamiento de subtítulos. La prueba real de WebM no acredita MP4 o HLS.
+La reproducción local MP4/H.264, HLS fMP4 sin cifrar y WebM se ha comprobado con vídeo original generado en Electron. Están implementados ventana independiente, progreso por perfil, historial, continuar viendo, vínculo de notificaciones con fichas, preferencias persistentes, siguiente archivo automático, subtítulos WebVTT y recuperación local. Los controles nativos de vídeo gestionan su ocultación durante la reproducción. No se añadieron dependencias en esta continuación.
 
-## Pendientes esenciales
-
-Faltan fixtures autorizados y pruebas de reproducción real MP4/HLS, cambios de calidad/audio/subtítulos, expiración, recuperación de errores y desconexión; pruebas de persistencia/aislamiento del historial por HTTP; conexión automática ficha/episodio/progreso y notificación/ficha; continuar viendo, pendientes/vistos y preferencias en la UI; recuperación entre episodios y autoplay efectivo, controles autoocultables, OpenAPI completo y regresión OIDC final. DASH no se implementa sin una fuente compatible autorizada. No se deben presentar estas capacidades como aprobadas.
-
-El uso actual permite probar vídeos propios desde la sección Reproductor. El selector no inventa calidades ni pistas: las opciones dependen del manifest; HTML5 presenta además controles nativos. Windows Hello físico sigue pendiente de la Fase D. No se iniciaron fases H/I ni EXE/APK.
+La Fase G sigue incompleta por la ausencia de un proveedor que conceda reproducción remota de anime. Quedan pendientes su integración y pruebas de URL remota caducada, renovación, desconexión de un stream y pistas alternativas de audio/calidad con una fuente autorizada. La estructura del lector está preparada; páginas, navegación y progreso de lectura corresponden al lector definitivo. Windows Hello físico continúa pendiente como prueba manual de identidad. No se iniciaron H/I ni instaladores/APK.
 
 ## Continuación: ventanas independientes · 15 de diciembre de 2026
 
@@ -50,3 +43,19 @@ La verificación live de esta continuación confirmó Kitsu anime Cowboy Bebop (
 `test:media` genera en memoria un vídeo original mediante canvas/MediaRecorder de Electron y prueba MP4/H.264 real. Divide el MP4 fragmentado en inicialización y fragmentos locales, genera un manifest HLS VOD sin cifrar y comprueba decodificación real mediante HLS.js y avance del reloj. También prueba recarga HLS y recuperación de un MP4 dañado. No descarga contenido de terceros ni almacena fixtures de medios en Git. `test:player` mantiene la prueba real WebM. Estas pruebas acreditan formatos locales y recuperación local; no acreditan un servicio remoto comercial, DRM, audio alternativo o caducidad de una URL remota.
 
 `test:windows` ejercita el gestor de producción con identidad ficticia explícita instalada desde Playwright: acceso anónimo rechazado, singleton, catálogo operativo mientras el reproductor está abierto, lector separado, sandbox/contextIsolation/webSecurity, cierre/reapertura y logout. Esta prueba no sustituye el ensayo OIDC real. `identity.test.ts` añade persistencia HTTP/PostgreSQL, idempotencia de eventos, aislamiento por perfil y rechazo de profileId inyectado; los permisos de reproducción se preparan exclusivamente en la base local de pruebas validada.
+
+## Segundo incremento verificado
+
+Las preferencias de volumen, silencio, velocidad y siguiente automático se guardan por perfil y se recuperan al abrir el reproductor. La respuesta de preferencias inexistentes y progreso inexistente es JSON null, evitando errores de análisis de una respuesta vacía. OpenAPI documenta los seis paths de reproducción, validación, errores y bearer; no acepta profileId en el guardado.
+
+Se corrigió el bloqueo de pantalla completa causado por la política general de denegación de permisos: solo se permite fullscreen en el frame principal del renderer local del reproductor. Los demás permisos permanecen denegados. Referencia: https://www.electronjs.org/docs/latest/api/session#sessetpermissionrequesthandlerhandler.
+
+`test:player-progress` prueba con almacenamiento IPC ficticio explícito el guardado antes del cierre nativo, restauración de posición/preferencias, siguiente automático y ausencia de asociación heredada para el segundo archivo. `test:media` verifica también pantalla completa, carga/toggle real de WebVTT y que un manifest lento anterior no sustituya una selección posterior. Se revocan blobs y se descartan resultados de selecciones obsoletas. `test:windows` cubre además cambio de perfil y fallo al validar la sesión. La persistencia e idempotencia HTTP/PostgreSQL se verifican separadamente en `identity.test.ts`.
+
+Problemas corregidos durante la verificación: permisos de reproducción ausentes en la base exclusiva de pruebas; JSON null serializado como cuerpo vacío; bloqueo de fullscreen; restauración antes de loadedmetadata; siguiente automático sin inicio efectivo; y selección HLS concurrente que podía sobrescribir una elección más reciente. Las pruebas de cierre usan BrowserWindow.close, pues cerrar un target de Playwright puede eludir el ciclo nativo de la ventana.
+
+## Validación final de esta continuación
+
+Aprobados: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, `npm test` (24 pruebas, ninguna omitida), `test:desktop`, `test:windows`, `test:player`, `test:media`, `test:player-progress`, `test:auth-shell`, `test:catalog`, `test:providers` y `test:oidc`. También se ejecutó `test:providers:live` con Kitsu/MangaDex y resultados reales descritos arriba. La regresión OIDC real verificó registro, SMTP de pruebas, TOTP, PKCE, UPDATE_PROFILE, recuperación, aislamiento de cuentas, restauración, revocación y reconexión. Windows Hello físico no se declara aprobado. No se ejecutaron en esta última regresión las extensiones opcionales de expiración natural ni recuperación MFA por códigos; su validación histórica no se reconstruyó.
+
+La compilación conserva un aviso de tamaño del chunk HLS (aproximadamente 609 kB, cargado bajo demanda). No impide compilar ni ejecutar. El smoke de Electron emitió avisos de caché GPU al compartir el entorno local; la ventana, renderer y preload se verificaron. Las pruebas multimedia usan perfiles temporales aislados.

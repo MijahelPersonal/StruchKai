@@ -171,6 +171,7 @@ export function registerAuth(
   }
   let refreshing: Promise<boolean> | undefined;
   function refresh(): Promise<boolean> {
+    if (loggingOut) return Promise.resolve(false);
     return (refreshing ??= refreshOnce().finally(() => {
       refreshing = undefined;
     }));
@@ -264,7 +265,7 @@ export function registerAuth(
         pendingGrant?.abort();
         return { data: Boolean(pendingGrant) };
       }
-      if (action === 'player-save') {
+      if (typeof action === 'string' && action.startsWith('player-')) {
         const deadline = Date.now() + 9000;
         while (running && !loggingOut && Date.now() < deadline)
           await new Promise((resolve) => setTimeout(resolve, 25));
@@ -274,6 +275,7 @@ export function registerAuth(
         await lifecycle?.beforeLogout();
         lifecycle?.invalidate();
         loggingOut = true;
+        await refreshing?.catch(() => false);
         pendingGrant?.abort();
         while (running) await new Promise((resolve) => setTimeout(resolve, 50));
       } else if (loggingOut || running)
@@ -420,6 +422,7 @@ export function registerAuth(
         }
         return { error: 'Operación desconocida' };
       } catch {
+        if (action === 'account') lifecycle?.invalidate();
         return {
           error:
             'La operación falló. Revisa el servicio local, tu correo o el estado de la sesión.',
@@ -430,5 +433,7 @@ export function registerAuth(
       }
     },
   );
-  return { account: () => call('account') };
+  return {
+    account: () => (loggingOut ? Promise.resolve(null) : call('account')),
+  };
 }

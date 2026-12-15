@@ -122,16 +122,16 @@ class PlaybackController {
       )
     ).rows;
   }
-  @Get('preferences') async preferences(@Req() req: IncomingMessage) {
+  @Get('preferences') async preferences(
+    @Req() req: IncomingMessage,
+    @Res() response: { json(value: unknown): void },
+  ) {
     const profile = await this.profile(req);
-    return (
-      (
-        await this.database.connection!.pool.query(
-          "SELECT preferences->'player' AS player FROM user_profiles WHERE id=$1",
-          [profile],
-        )
-      ).rows[0].player ?? null
+    const result = await this.database.connection!.pool.query(
+      "SELECT preferences->'player' AS player FROM user_profiles WHERE id=$1",
+      [profile],
     );
+    response.json(result.rows[0]?.player ?? null);
   }
   @Put('preferences') async setPreferences(
     @Req() req: IncomingMessage,

@@ -10,6 +10,17 @@ import type {
 } from '@struchkai/contracts';
 import { catalog } from './catalog-client.js';
 
+function sourceState(provider: ExternalProviderSummary) {
+  if (!provider.settings.enabled) return 'Deshabilitada';
+  if (provider.availability.lastError === 'rate_limited')
+    return 'Límite de solicitudes alcanzado';
+  if (provider.availability.retryAfterSeconds > 0)
+    return 'Temporalmente no disponible';
+  if (provider.availability.lastError) return 'Error de conexión o respuesta';
+  if (provider.availability.lastSuccess)
+    return 'Disponible · solo metadatos y publicaciones';
+  return 'Sin consulta reciente · solo metadatos';
+}
 function Cover({ title }: { title: ExternalTitle }) {
   const [image, setImage] = useState<string | null>(null);
   useEffect(() => {
@@ -317,13 +328,35 @@ export function Catalog({
       </label>
       <p>
         {current?.settings.attribution} · Estado observado:{' '}
-        {current?.availability.state ?? 'sin consultar'}.{' '}
+        {current ? sourceState(current) : 'sin consultar'}.{' '}
         {current?.settings.reason}
       </p>
       <p>
         Capacidades: {current?.capabilities?.join(', ') || 'Sin consultar'}. Sin
         reproducción autorizada: las publicaciones son información del catálogo.
       </p>
+      <p>
+        {current?.availability.lastError
+          ? 'Último error: ' + current.availability.lastError
+          : ''}{' '}
+        {current?.availability.retryAfterSeconds
+          ? 'Reintenta dentro de ' +
+            current.availability.retryAfterSeconds +
+            ' segundos.'
+          : ''}
+      </p>
+      <button
+        disabled={busy}
+        onClick={() =>
+          void catalog<ExternalProviderSummary[]>('providers')
+            .then(setProviders)
+            .catch(() =>
+              setMessage('No se pudo consultar el estado de fuentes'),
+            )
+        }
+      >
+        Actualizar estado de fuentes
+      </button>
       {available
         .filter((item) => !item.settings.enabled)
         .map((item) => (

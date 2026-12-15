@@ -41,6 +41,7 @@ test('Ventanas privadas rechazan URLs, rutas, identidades arbitrarias y campos d
   );
   for (const input of [
     { kind: 'admin', title: 'A' },
+    { kind: { toString: () => 'player' }, title: 'A' },
     { kind: 'player', title: 'A', url: 'https://example.org/video.mp4' },
     { kind: 'reader', title: 'A', profileId: 'another' },
     { kind: 'player', title: 'A', episodeId: 'not-a-uuid' },

@@ -46,6 +46,7 @@ export function App() {
   function accept(next: Profile | null) {
     generation.current++;
     setHistory([]);
+    setLocalTitle(undefined);
     if (next && validProfile(next)) {
       setProfile(next);
       setStatus('authenticated');

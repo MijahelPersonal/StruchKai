@@ -69,7 +69,11 @@ try {
   );
   assert.ok(secure);
   const closed = player.waitForEvent('close');
-  await player.close();
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()
+      .find((w) => w.webContents.getURL().endsWith('#player'))
+      .close(),
+  );
   await closed;
   const reopened = await open({ kind: 'player', title: 'Reabierto' });
   await reopened
@@ -90,8 +94,51 @@ try {
       )
     ).error,
   );
+  await authenticatedDesktop(app);
+  const bound = await open({ kind: 'player', title: 'Perfil vinculado' });
+  await bound
+    .getByRole('region', { name: 'Reproductor', exact: true })
+    .waitFor();
+  await app.evaluate(() => {
+    globalThis.fixtureUser = {
+      ...globalThis.fixtureUser,
+      profileId: '22222222-2222-4222-8222-222222222222',
+    };
+  });
+  const changed = bound.waitForEvent('close');
+  await bound
+    .evaluate(() => globalThis.struchkaiWindows.context())
+    .catch(() => undefined);
+  await changed;
+  assert.equal(
+    app.windows().length,
+    1,
+    'Changing profile must close private windows',
+  );
+  const unavailable = await open({
+    kind: 'player',
+    title: 'Conexión interrumpida',
+  });
+  await unavailable
+    .getByRole('region', { name: 'Reproductor', exact: true })
+    .waitFor();
+  await app.evaluate(() => {
+    globalThis.fixtureWindows.account = async () => {
+      throw new Error('Fixture offline');
+    };
+  });
+  const disconnected = unavailable.waitForEvent('close');
+  await unavailable
+    .evaluate(() => globalThis.struchkaiWindows.context())
+    .catch(() => undefined);
+  await disconnected;
+  assert.equal(
+    app.windows().length,
+    1,
+    'A failed session validation must close private windows',
+  );
   console.info(
-    'Ventanas: acceso denegado sin sesión, singleton, catálogo simultáneo, lector, aislamiento, cierre/reapertura y logout aprobados (identidad fixture explícita).',
+    'Ventanas: acceso denegado sin sesión, singleton, catálogo simultáneo, lector, aislamiento, cierre/reapertura, logout, cambio de perfil y validación de sesión caída aprobados (identidad fixture explícita).',
   );
 } finally {
   await app?.close();
