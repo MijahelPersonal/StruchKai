@@ -298,7 +298,11 @@ test('AniList queda preparado pero no consulta sin autorización; búsquedas con
     ),
   );
   assert.equal(calls, 0);
-  const adapter = createRemoteProvider('jikan', { wire, minimumIntervalMs: 0 });
+  const adapter = createRemoteProvider('jikan', {
+    wire,
+    minimumIntervalMs: 0,
+    fixtureMode: true,
+  });
   const result = await adapter.metadata!.searchCatalog!(
     {
       kind: 'anime',

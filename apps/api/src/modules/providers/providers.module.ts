@@ -1,11 +1,13 @@
 import { Controller, Get, Module, Param } from '@nestjs/common';
 import { parseId } from '@struchkai/contracts';
 import { ProviderRegistry, createRemoteProvider } from '@struchkai/providers';
+import { coordinatedWire } from '@struchkai/database';
+import { Database } from '../../database.module.js';
 import { ExternalController } from './external.controller.js';
 import { ExternalService } from './external.service.js';
 import { ApiFailure } from '../../http.js';
 import { animeFixtures, mangaFixtures } from '../catalog/fixtures.js';
-function fixtureRegistry() {
+function fixtureRegistry(database: Database) {
   const registry = new ProviderRegistry();
   const policy = {
     simulation: true,
@@ -53,7 +55,25 @@ function fixtureRegistry() {
     },
   });
   for (const provider of ['jikan', 'mangadex', 'kitsu', 'anilist'] as const)
-    registry.register(createRemoteProvider(provider));
+    registry.register(
+      createRemoteProvider(
+        provider,
+        database.connection
+          ? {
+              wire: coordinatedWire(
+                database.connection,
+                provider,
+                provider === 'kitsu'
+                  ? 1000
+                  : provider === 'mangadex'
+                    ? 400
+                    : 2100,
+                provider === 'kitsu' ? 50 : provider === 'mangadex' ? 100 : 25,
+              ),
+            }
+          : {},
+      ),
+    );
   return registry;
 }
 @Controller('v1/providers')
@@ -78,8 +98,13 @@ class ProvidersController {
 @Module({
   controllers: [ProvidersController, ExternalController],
   providers: [
-    { provide: ProviderRegistry, useFactory: fixtureRegistry },
+    {
+      provide: ProviderRegistry,
+      useFactory: fixtureRegistry,
+      inject: [Database],
+    },
     ExternalService,
   ],
+  exports: [ExternalService],
 })
 export class ProvidersModule {}

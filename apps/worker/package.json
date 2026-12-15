@@ -6,6 +6,10 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "start": "node dist/main.js"
+    "start": "node --env-file-if-exists=../../apps/api/.env --env-file-if-exists=../../.env dist/main.js"
+  },
+  "dependencies": {
+    "@struchkai/database": "0.0.0",
+    "@struchkai/providers": "0.0.0"
   }
 }

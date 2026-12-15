@@ -29,6 +29,13 @@
       "when": 1795200100000,
       "tag": "0003_release_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797330000000,
+      "tag": "0004_episode_bot",
+      "breakpoints": true
     }
   ]
 }

@@ -366,6 +366,7 @@ export function createRemoteProvider(
   provider: 'jikan' | 'mangadex' | 'kitsu' | 'anilist',
   options: {
     wire?: Wire;
+    fixtureMode?: boolean;
     anilistApproved?: boolean;
     minimumIntervalMs?: number;
     timeoutMs?: number;
@@ -387,7 +388,7 @@ export function createRemoteProvider(
   );
   // Keep the Jikan adapter testable; the retired public host must never be
   // presented as an active integration. Injected wires are fixture transports.
-  const retired = provider === 'jikan' && options.wire === undefined;
+  const retired = provider === 'jikan' && options.fixtureMode !== true;
   const enabled =
     !retired && (provider !== 'anilist' || options.anilistApproved === true);
   const contextUrl = (
@@ -938,7 +939,7 @@ export function createRemoteProvider(
           anilist: 'https://docs.anilist.co/guide/terms-of-use',
         }[provider],
         allowsCaching: provider !== 'anilist',
-        allowsPolling: false,
+        allowsPolling: provider === 'kitsu',
         allowsPlayback: false,
         allowsRedistribution: false,
       },

@@ -28,7 +28,7 @@
     "test:catalog": "npm run build:shared && npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/catalog.mjs",
     "test:catalog:live": "node tests/e2e/catalog-live.mjs",
     "test:desktop": "npm run build -w @struchkai/frontend && npm run build -w @struchkai/desktop && npm run smoke -w @struchkai/desktop",
-    "build:shared": "npm run build -w @struchkai/contracts -w @struchkai/providers -w @struchkai/database -w @struchkai/domain",
+    "build:shared": "npm run build -w @struchkai/contracts -w @struchkai/domain -w @struchkai/providers -w @struchkai/database",
     "db:check": "npm run build:shared && npm run db:check -w @struchkai/database",
     "db:migrate": "npm run build:shared && npm run db:migrate -w @struchkai/database",
     "db:seed": "npm run build:shared && npm run db:seed -w @struchkai/database",
