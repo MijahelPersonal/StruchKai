@@ -6,6 +6,11 @@ import { join } from 'node:path';
 const redirect = 'http://127.0.0.1:43821/oidc/callback';
 const clientId = 'struchkai-desktop';
 type Action =
+  | 'bot-list'
+  | 'bot-follow'
+  | 'bot-unfollow'
+  | 'bot-notifications'
+  | 'bot-read'
   | 'cancel'
   | 'login'
   | 'register'
@@ -225,6 +230,36 @@ export function registerAuth(
       running = true;
       try {
         switch (action) {
+          case 'bot-list':
+            return { data: await call('automation/subscriptions') };
+          case 'bot-notifications':
+            return { data: await call('automation/notifications') };
+          case 'bot-follow': {
+            if (typeof value !== 'string' || !/^[1-9][0-9]{0,9}$/.test(value))
+              throw new Error('Anime inválido');
+            return {
+              data: await call('automation/subscriptions', 'POST', {
+                provider: 'kitsu',
+                externalId: value,
+              }),
+            };
+          }
+          case 'bot-unfollow':
+          case 'bot-read': {
+            if (
+              typeof value !== 'string' ||
+              !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+            )
+              throw new Error('Identificador inválido');
+            return {
+              data: await call(
+                action === 'bot-read'
+                  ? 'automation/notifications/' + value + '/read'
+                  : 'automation/subscriptions/' + value,
+                action === 'bot-read' ? 'PATCH' : 'DELETE',
+              ),
+            };
+          }
           case 'login':
           case 'register':
             await grant(action);

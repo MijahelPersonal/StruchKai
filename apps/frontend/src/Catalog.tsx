@@ -387,6 +387,26 @@ export function Catalog() {
       {selected && (
         <article aria-label="Ficha externa">
           <h3>{selected.title}</h3>
+          {selected.kind === 'anime' &&
+            selected.source.provider === 'kitsu' && (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  void window.struchkaiAuth
+                    ?.run('bot-follow', selected.source.externalId)
+                    .then((reply) =>
+                      setMessage(
+                        reply.error ??
+                          (reply.data
+                            ? 'Seguimiento activado. Consulta el panel Bot de episodios.'
+                            : 'Inicia sesión para activar el seguimiento.'),
+                      ),
+                    );
+                }}
+              >
+                Seguir episodios con el bot
+              </button>
+            )}
           <Cover title={selected} />
           <p>{selected.synopsis ?? 'La fuente no proporciona sinopsis.'}</p>
           <p>

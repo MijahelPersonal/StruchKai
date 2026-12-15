@@ -40,7 +40,7 @@ export class EpisodeBot {
   async schedule() {
     // An expired final attempt becomes terminal; no endless running jobs.
     await this.connection.pool.query(
-      `UPDATE sync_jobs SET state='failed',lease_token=null,lease_until=null,last_error='lease_expired' WHERE state='running' AND lease_until<now() AND attempts>=5`,
+      `WITH expired AS (UPDATE sync_jobs SET state='failed',lease_token=null,lease_until=null,last_error='lease_expired' WHERE state='running' AND lease_until<now() AND attempts>=5 RETURNING target_id) UPDATE sync_targets SET next_run_at=now()+interval '1 hour',last_error='lease_expired' WHERE id IN(SELECT target_id FROM expired)`,
     );
     await this.connection.pool.query(
       `UPDATE sync_jobs SET state='pending',lease_token=null,lease_until=null,run_after=now()+interval '60 seconds',last_error='lease_expired' WHERE state='running' AND lease_until<now() AND attempts<5`,

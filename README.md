@@ -1,5 +1,7 @@
 # StruchKai
 
+La [Fase F: bot de episodios](docs/episode-bot.md) añade seguimiento explícito de anime Kitsu y avisos internos por perfil. Abre una ficha Kitsu e inicia sesión para seguirla. Inicia el proceso independiente con `npm run dev:worker`; consulta o detén los seguimientos desde **Bot de episodios**. Tras actualizar aplica las migraciones y `infra/postgres-bot-grants.sql` como propietario. El worker no se arranca automáticamente con Electron y no implementa reproducción de Fase G.
+
 Requiere Node.js 24.11 o posterior de la rama 24 y npm 11. Ejecuta npm ci en la raíz. Configura una base dedicada según la [guía PostgreSQL](docs/postgresql.md).
 
 Para volver a abrir la instalación local de Windows, ejecuta `npm run start:local` desde esta carpeta. Compila, comprueba los servicios y abre Electron; mantiene los procesos activos y reutiliza los puertos ocupados. Necesita la instalación y el clúster locales ya preparados en `.struchkai-local/`; no crea ni reemplaza bases de datos o realms. PostgreSQL usa 55433, Keycloak 8083, NestJS 3100 y React 5173.

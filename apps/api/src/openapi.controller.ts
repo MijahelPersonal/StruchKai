@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { automationPaths } from './modules/automation/automation.openapi.js';
 import { externalOpenApi } from './modules/providers/external.openapi.js';
 import {
   errorCodes,
@@ -328,7 +329,11 @@ export class OpenApiController {
   @Get('openapi.json') specification() {
     return {
       ...document,
-      paths: { ...document.paths, ...externalOpenApi.paths },
+      paths: {
+        ...document.paths,
+        ...externalOpenApi.paths,
+        ...automationPaths,
+      },
       components: {
         ...document.components,
         schemas: { ...document.components.schemas, ...externalOpenApi.schemas },
