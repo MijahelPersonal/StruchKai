@@ -105,6 +105,16 @@ test(
       'OPERATION_NOT_ALLOWED',
     );
     await checkError(
+      '/v1/external/jikan/anime/search?q=Cowboy%20Bebop',
+      403,
+      'OPERATION_NOT_ALLOWED',
+    );
+    const availability = await (
+      await call('/v1/external/providers/jikan/availability')
+    ).json();
+    assert.equal(availability.state, 'disabled');
+    assert.match(availability.reason, /cerró.*2026/);
+    await checkError(
       '/v1/external/jikan/anime/search?page=0',
       400,
       'INVALID_PAGINATION',

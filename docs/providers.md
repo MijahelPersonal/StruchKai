@@ -4,12 +4,12 @@ El catálogo externo conserva los repositorios locales y usa `ProviderRegistry` 
 
 ## Fuentes y permisos
 
-| Fuente   | API y capacidades                                                                                    | Estado verificado                                                                                                                              |
-| -------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kitsu    | JSON:API pública: anime/manga, títulos alternativos, fichas, categorías, fechas y episodios de anime | Consultas reales de Cowboy Bebop, publicaciones y portada correctas. Se añadió como alternativa operativa para anime ante el timeout de Jikan. |
-| MangaDex | API oficial v5: manga, portadas, etiquetas, idiomas, grupos y feed de capítulos paginado             | Consultas reales de Blue Period y capítulos en inglés correctas.                                                                               |
-| Jikan    | API pública v4, no oficial de MyAnimeList: anime/manga, relaciones y publicaciones de episodios      | Adaptador probado con fixtures. El endpoint real agota el plazo de conexión en este equipo; no se declara operativo.                           |
-| AniList  | GraphQL oficial, adaptador preparado                                                                 | Deshabilitado y sin consultas reales, por decisión del usuario tras revisar las restricciones para servicios de seguimiento.                   |
+| Fuente   | API y capacidades                                                                                    | Estado verificado                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kitsu    | JSON:API pública: anime/manga, títulos alternativos, fichas, categorías, fechas y episodios de anime | Consultas reales de Cowboy Bebop, publicaciones y portada correctas. Se añadió como alternativa operativa para anime ante el timeout de Jikan.                    |
+| MangaDex | API oficial v5: manga, portadas, etiquetas, idiomas, grupos y feed de capítulos paginado             | Consultas reales de Blue Period y capítulos en inglés correctas.                                                                                                  |
+| Jikan    | API pública v4, no oficial de MyAnimeList: anime/manga, relaciones y publicaciones de episodios      | Servicio público retirado el 1 de octubre de 2026, confirmado el 15 de diciembre. Adaptador conservado con fixtures; endpoint deshabilitado con motivo explícito. |
+| AniList  | GraphQL oficial, adaptador preparado                                                                 | Deshabilitado y sin consultas reales, por decisión del usuario tras revisar las restricciones para servicios de seguimiento.                                      |
 
 Referencias primarias: [Kitsu JSON:API](https://hummingbird-me.github.io/api-docs/), [MangaDex OpenAPI y condiciones](https://api.mangadex.org/docs/static/api.yaml), [Jikan OpenAPI](https://github.com/jikan-me/jikan-rest/blob/master/storage/api-docs/api-docs.json), [términos de AniList](https://docs.anilist.co/guide/terms-of-use). No se copió código de MapleVault ni implementaciones externas. Jikan es un intermediario; su enlace público de términos devuelve error y su documentación describe caché de 24 horas en origen. No se atribuye a Jikan una licencia sobre todo el contenido de MyAnimeList.
 
@@ -70,7 +70,15 @@ La UI permite título/alternativas, género, año/temporada de anime, estado, or
 
 ## Estado y siguiente fase
 
-El backend y la interfaz de Fase E están implementados y verificados con Kitsu y MangaDex. Jikan tiene contrato y adaptador probados con fixtures y sigue pendiente de validación funcional real por timeout de conexión. AniList está preparado, sin activar ni consultar, según la decisión explícita del usuario. No se declara operativa ninguna de esas dos integraciones pendientes.
+### Diagnóstico definitivo de Jikan · 15 de diciembre de 2026
+
+El mantenedor anunció el [cierre de la API pública a partir del 1 de octubre de 2026](https://github.com/jikan-me/jikan-rest/issues/613). El diagnóstico local resolvió `api.jikan.moe` a una IPv4 pública; Node fetch agotó el plazo y curl IPv4 no consiguió establecer TCP/TLS en seis segundos (HTTP 000). No hubo dirección IPv6 utilizable. Estos resultados son compatibles con el retiro anunciado; no prueban un defecto del normalizador y no justifican aumentar reintentos o cambiar DNS del equipo.
+
+La instancia pública queda deshabilitada en el registro, con explicación visible incluso sin seleccionarla. Sus rutas responden `OPERATION_NOT_ALLOWED` con requestId y motivo de retiro, sin esperar un timeout. El código de búsquedas, fichas, episodios y normalización se conserva, junto con sus pruebas de transporte inyectado. No se borraron datos, mappings, capacidades ni referencias existentes. Una instancia privada futura necesita un destino autorizado y revisión explícita de la lista de hosts: no se permite introducir URLs arbitrarias ni se activa un espejo de terceros.
+
+La prueba live omite explícitamente Jikan por retiro y exige éxito real de anime **y manga** en Kitsu, además de MangaDex. Los resultados omitidos no se etiquetan como verificados. El 15 de diciembre pasaron búsquedas de Cowboy Bebop (Kitsu ID 1), Blue Period (Kitsu manga ID 49863) y Blue Period (MangaDex ID f8e294c0-7c11-4c66-bdd7-4e25df52bf69), fichas, géneros, portadas y publicaciones donde existen. Pasó también el flujo web/Electron con API local y PostgreSQL. Jikan no tuvo una búsqueda real aprobada porque su servicio público ya no existe.
+
+El backend y la interfaz de Fase E están implementados y verificados con Kitsu y MangaDex. El diagnóstico de Jikan quedó cerrado: su API pública fue retirada por el mantenedor. No se declara operativa ni se deja como fallo transitorio; el adaptador permanece probado con fixtures para una futura instancia autorizada. AniList está preparado, sin activar ni consultar, según la decisión explícita del usuario. No se declara operativa ninguna de esas dos integraciones pendientes.
 
 La base está preparada para planificar la Fase F mediante registro modular, políticas, mappings y publicaciones persistidas. No se inició la Fase F: antes de automatizar deben acordarse fuentes habilitadas, cuotas compartidas, deduplicación de trabajos, reintentos y permisos de consulta periódica. No se desarrollaron historial/progreso ni reproducción de Fase G, APK o rediseño de Fase I.
 

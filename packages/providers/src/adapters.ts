@@ -385,7 +385,11 @@ export function createRemoteProvider(
     options.wire,
     options.timeoutMs,
   );
-  const enabled = provider !== 'anilist' || options.anilistApproved === true;
+  // Keep the Jikan adapter testable; the retired public host must never be
+  // presented as an active integration. Injected wires are fixture transports.
+  const retired = provider === 'jikan' && options.wire === undefined;
+  const enabled =
+    !retired && (provider !== 'anilist' || options.anilistApproved === true);
   const contextUrl = (
     path: string,
     params: Record<string, string | number | undefined> = {},
@@ -946,9 +950,11 @@ export function createRemoteProvider(
       cacheTtlSeconds: 300,
       baseUrl: urls[provider],
       enabled,
-      reason: enabled
-        ? undefined
-        : 'Requiere autorización específica de AniList para servicios de seguimiento.',
+      reason: retired
+        ? 'La API pública de Jikan cerró el 1 de octubre de 2026. Usa Kitsu para anime o MangaDex para manga. El adaptador se conserva para una futura instancia autorizada.'
+        : enabled
+          ? undefined
+          : 'Requiere autorización específica de AniList para servicios de seguimiento.',
       attribution:
         provider === 'jikan'
           ? 'Datos MyAnimeList mediante Jikan'

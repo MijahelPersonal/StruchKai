@@ -33,7 +33,7 @@ La prueba integral local se ejecuta con npm run test:oidc. Consulta los requisit
 
 Consulta la matriz de [validación D.3](docs/validation.md) para distinguir las pruebas con Keycloak real y las verificaciones manuales pendientes.
 
-La [Fase E](docs/providers.md) añade búsqueda real, fichas, portadas y publicaciones con Kitsu y MangaDex. Jikan conserva su adaptador, pero su conexión real agota el plazo; AniList queda preparado y deshabilitado según la decisión del usuario. Antes del primer inicio tras actualizar, aplica las migraciones con `npm run db:migrate -w @struchkai/database` y ejecuta `infra/postgres-provider-grants.sql` como propietario. La instalación local de este workspace ya está migrada.
+La [Fase E](docs/providers.md) añade búsqueda real, fichas, portadas y publicaciones con Kitsu y MangaDex. La API pública de Jikan fue retirada por su mantenedor el 1 de octubre de 2026: se conserva su adaptador y se informa el retiro sin consultas de red; AniList queda preparado y deshabilitado según la decisión del usuario. Antes del primer inicio tras actualizar, aplica las migraciones con `npm run db:migrate -w @struchkai/database` y ejecuta `infra/postgres-provider-grants.sql` como propietario. La instalación local de este workspace ya está migrada.
 
 Para probar el catálogo abre StruchKai con `npm run start:local` y usa **Buscar anime y manga en fuentes externas**. Pruebas repetibles: `npm run test:providers` y `npm run test:catalog`. Verificaciones externas explícitas: `npm run test:providers:live` y, con NestJS/React activos y los bundles compilados, `npm run test:catalog:live`. Estas últimas hacen consultas pequeñas a servicios reales y pueden fallar por su disponibilidad.
 

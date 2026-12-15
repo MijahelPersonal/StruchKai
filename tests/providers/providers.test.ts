@@ -313,3 +313,24 @@ test('AniList queda preparado pero no consulta sin autorización; búsquedas con
   assert.equal(result.items[0].source.externalId, '101');
   assert.equal(result.hasNextPage, true);
 });
+test('Jikan público retirado falla sin acceso de red; su adaptador conserva los contratos', async () => {
+  const adapter = createRemoteProvider('jikan');
+  assert.equal(adapter.settings?.enabled, false);
+  assert.match(adapter.settings?.reason ?? '', /cerró.*2026/);
+  assert.ok(adapter.metadata?.searchCatalog);
+  assert.ok(adapter.episode_availability?.episodesPage);
+  await assert.rejects(
+    adapter.metadata!.searchCatalog!(
+      {
+        kind: 'anime',
+        q: 'Cowboy Bebop',
+        page: 1,
+        limit: 5,
+        sort: 'relevance',
+      },
+      { signal: AbortSignal.timeout(1000) },
+    ),
+    (error) => error instanceof ProviderError && error.reason === 'policy',
+  );
+  assert.equal(adapter.transport.status().lastFailure, null);
+});

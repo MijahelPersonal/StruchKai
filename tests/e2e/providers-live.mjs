@@ -5,10 +5,22 @@ import { createRemoteProvider, fetchProviderCover } from '@struchkai/providers';
 const results = [];
 for (const [provider, kind, q] of [
   ['kitsu', 'anime', 'Cowboy Bebop'],
+  ['kitsu', 'manga', 'Blue Period'],
   ['mangadex', 'manga', 'Blue Period'],
   ['jikan', 'anime', 'Cowboy Bebop'],
 ]) {
   const adapter = createRemoteProvider(provider);
+  if (!adapter.settings.enabled) {
+    const entry = {
+      provider,
+      kind,
+      state: 'disabled',
+      reason: adapter.settings.reason,
+    };
+    results.push(entry);
+    console.info(JSON.stringify(entry));
+    continue;
+  }
   try {
     const context = { signal: AbortSignal.timeout(10000) };
     const search = await adapter.metadata.searchCatalog(
@@ -98,10 +110,23 @@ await writeFile(
 );
 assert.equal(
   results.some(
-    (result) => result.provider === 'kitsu' && result.state === 'verified',
+    (result) =>
+      result.provider === 'kitsu' &&
+      result.kind === 'anime' &&
+      result.state === 'verified',
   ),
   true,
   'No se pudo verificar la fuente activa de anime',
+);
+assert.equal(
+  results.some(
+    (result) =>
+      result.provider === 'kitsu' &&
+      result.kind === 'manga' &&
+      result.state === 'verified',
+  ),
+  true,
+  'No se pudo verificar la búsqueda real de manga en Kitsu',
 );
 assert.equal(
   results.some(

@@ -55,20 +55,18 @@ try {
   const accountButtons = await window
     .getByRole('button', { name: 'Mi biblioteca', exact: true })
     .count();
-  await window.getByLabel('Fuente', { exact: true }).selectOption('jikan');
-  await window.getByLabel('Título o título alternativo').fill('Cowboy Bebop');
-  await window.getByRole('button', { name: 'Buscar', exact: true }).click();
-  await window
-    .getByRole('status')
-    .filter({ hasText: /fuente no respondió|límite|coincidencias/i })
-    .waitFor({ timeout: 30000 })
-    .catch(async () => {
-      // A provider may recover between live validations; successful results are valid too.
-      await window
-        .getByRole('button', { name: /Cowboy Bebop/ })
-        .first()
-        .waitFor({ timeout: 30000 });
-    });
+  assert.equal(
+    await window.locator('option[value="jikan"]').isDisabled(),
+    true,
+  );
+  const retired = await window.evaluate(() =>
+    window.struchkaiCatalog.run('search', {
+      provider: 'jikan',
+      kind: 'anime',
+      query: { q: 'Cowboy Bebop' },
+    }),
+  );
+  assert.match(retired.error, /cerró.*2026/);
   assert.equal(
     await window
       .getByRole('button', { name: 'Mi biblioteca', exact: true })

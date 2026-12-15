@@ -240,7 +240,7 @@ export function Catalog() {
               disabled={!item.settings.enabled}
             >
               {item.name}
-              {!item.settings.enabled ? ' · requiere autorización' : ''}
+              {!item.settings.enabled ? ' · no disponible' : ''}
             </option>
           ))}
         </select>
@@ -250,6 +250,13 @@ export function Catalog() {
         {current?.availability.state ?? 'sin consultar'}.{' '}
         {current?.settings.reason}
       </p>
+      {available
+        .filter((item) => !item.settings.enabled)
+        .map((item) => (
+          <p key={item.id}>
+            {item.name}: {item.settings.reason ?? 'Fuente no disponible'}
+          </p>
+        ))}
       <form
         key={kind + provider}
         onSubmit={submit}
