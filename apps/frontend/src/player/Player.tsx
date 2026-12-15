@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import type { MediaWindowRequest } from '@struchkai/contracts';
 import { subtitleToVtt } from '@struchkai/playback';
 import { MediaEngine } from './engine.js';
 import { openMediaFiles, localHls, type LocalEpisode } from './files.js';
-export function Player() {
+export function Player({ context }: { context?: MediaWindowRequest }) {
   const video = useRef<HTMLVideoElement>(null),
     engine = useRef<MediaEngine | null>(null),
     cleanup = useRef<() => void>(() => {});
@@ -17,7 +18,20 @@ export function Player() {
     [revision, setRevision] = useState(0),
     [subtitle, setSubtitle] = useState<string | null>(null);
   const active = episodes[index];
-  const [episodeId, setEpisodeId] = useState('');
+  const [bindings, setBindings] = useState<Record<string, string>>({});
+  const episodeId = active
+    ? (bindings[active.id] ?? (index === 0 ? context?.episodeId : '') ?? '')
+    : '';
+  const saveRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(
+    () =>
+      window.struchkaiWindows?.onClosing(async () => {
+        await saveRef.current();
+        engine.current?.destroy();
+        cleanup.current();
+      }),
+    [],
+  );
   const subtitleRef = useRef<string | null>(null);
   useEffect(
     () => () => {
@@ -29,9 +43,9 @@ export function Player() {
     const v = video.current;
     if (!v || !episodeId) return;
     let stopped = false;
-    const save = () => {
+    const save = async () => {
       if (!v.duration || !Number.isFinite(v.duration)) return;
-      void window.struchkaiAuth
+      await window.struchkaiAuth
         ?.run('player-save', {
           episodeId,
           eventId: crypto.randomUUID(),
@@ -41,8 +55,20 @@ export function Player() {
         })
         .then((reply) => {
           if (reply.error && !stopped) setMessage(reply.error);
+        })
+        .catch(() => {
+          if (!stopped) setMessage('No se pudo guardar el progreso');
         });
     };
+    saveRef.current = save;
+    let resume: number | undefined;
+    const restore = () => {
+      if (!stopped && resume !== undefined && Number.isFinite(v.duration)) {
+        v.currentTime = Math.min(resume, v.duration);
+        resume = undefined;
+      }
+    };
+    v.addEventListener('loadedmetadata', restore);
     void window.struchkaiAuth
       ?.run('player-progress', episodeId)
       .then((reply) => {
@@ -51,14 +77,22 @@ export function Player() {
             positionSeconds: number;
             completed: boolean;
           };
-          if (!p.completed) v.currentTime = p.positionSeconds;
+          if (!p.completed) {
+            resume = p.positionSeconds;
+            if (v.readyState >= 1) restore();
+          }
         }
+      })
+      .catch(() => {
+        if (!stopped) setMessage('No se pudo restaurar el progreso');
       });
     const timer = setInterval(save, 15000);
     v.addEventListener('pause', save);
     v.addEventListener('ended', save);
     return () => {
-      save();
+      void save();
+      saveRef.current = async () => {};
+      v.removeEventListener('loadedmetadata', restore);
       stopped = true;
       clearInterval(timer);
       v.removeEventListener('pause', save);
@@ -92,6 +126,7 @@ export function Player() {
     engine.current?.destroy();
     cleanup.current();
     setEpisodes([]);
+    setBindings({});
     try {
       const opened = openMediaFiles(files);
       cleanup.current = opened.revoke;
@@ -123,6 +158,21 @@ export function Player() {
   return (
     <section aria-label="Reproductor">
       <h2>Reproductor StruchKai</h2>
+      <p>
+        Fuente: archivos locales autorizados por el usuario. Las fuentes del
+        catálogo solo ofrecen metadatos; no hay reproducción remota autorizada.
+      </p>
+      <button
+        disabled={!active}
+        onClick={() => {
+          if (active) {
+            engine.current?.load(active.url, active.format);
+            setMessage('Fuente local recargada. Pulsa reproducir.');
+          }
+        }}
+      >
+        Reintentar fuente
+      </button>
       <p>{message}</p>
       <label>
         Archivos multimedia autorizados{' '}
@@ -144,7 +194,11 @@ export function Player() {
         ID del episodio del catálogo para guardar progreso{' '}
         <input
           value={episodeId}
-          onChange={(event) => setEpisodeId(event.target.value)}
+          disabled={!active || Boolean(index === 0 && context?.episodeId)}
+          onChange={(event) => {
+            if (active)
+              setBindings({ ...bindings, [active.id]: event.target.value });
+          }}
           placeholder="UUID del episodio (requiere sesión)"
         />
       </label>
@@ -371,10 +425,12 @@ export function Player() {
       </label>
       <button
         onClick={() => {
-          engine.current?.destroy();
-          cleanup.current();
-          setEpisodes([]);
-          setMessage('Reproductor cerrado');
+          void saveRef.current().finally(() => {
+            engine.current?.destroy();
+            cleanup.current();
+            setEpisodes([]);
+            setMessage('Reproductor cerrado');
+          });
         }}
       >
         Cerrar reproductor

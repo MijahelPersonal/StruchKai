@@ -10,11 +10,32 @@ export async function authenticatedDesktop(desktop) {
   await window
     .getByRole('heading', { name: 'StruchKai', exact: true })
     .waitFor();
-  await desktop.evaluate(({ ipcMain }, profile) => {
-    ipcMain.removeHandler('struchkai:auth');
-    ipcMain.handle('struchkai:auth', async (_event, action) =>
-      action === 'account' ? { data: profile } : { data: [] },
+  await desktop.evaluate(async ({ ipcMain, BrowserWindow, app }, profile) => {
+    const { WindowManager } = process
+      .getBuiltinModule('module')
+      .createRequire(app.getAppPath() + '/package.json')(
+      app.getAppPath() + '/dist/windows.js',
     );
+    ipcMain.removeHandler('struchkai:windows');
+    const main = BrowserWindow.getAllWindows()[0];
+    globalThis.fixtureUser = profile;
+    globalThis.fixtureWindows = new WindowManager(
+      main.webContents.session,
+      main.webContents.getURL(),
+      async () => globalThis.fixtureUser,
+    );
+    globalThis.fixtureWindows.attachMain(main);
+    ipcMain.removeHandler('struchkai:auth');
+    ipcMain.handle('struchkai:auth', async (_event, action) => {
+      if (action === 'logout') {
+        await globalThis.fixtureWindows.shutdown();
+        globalThis.fixtureUser = null;
+        return { data: true };
+      }
+      return action === 'account'
+        ? { data: globalThis.fixtureUser }
+        : { data: [] };
+    });
   }, fixtureProfile);
 
   await window.reload();

@@ -1,3 +1,4 @@
+import { WindowManager } from './windows.js';
 import { registerAuth } from './auth.js';
 import { registerCatalog } from './catalog.js';
 import { loadDesktopEnvironment } from './environment.js';
@@ -44,26 +45,25 @@ async function start() {
     ];
     callback({ responseHeaders: headers });
   });
-  const window = new BrowserWindow({
-    width: 1050,
-    height: 720,
-    webPreferences: {
-      session: browserSession,
-      preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
-  });
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event) => event.preventDefault());
-  registerAuth(
-    window,
-    dev
-      ? localUrl + '/'
-      : new URL('../../frontend/dist/index.html', import.meta.url).href,
-    smoke,
+  const rendererUrl = dev
+    ? localUrl + '/'
+    : new URL('../../frontend/dist/index.html', import.meta.url).href;
+  const windows = new WindowManager(browserSession, rendererUrl, () =>
+    auth.account(),
   );
+  const window = windows.create('main');
+  const auth = registerAuth(window, rendererUrl, smoke, {
+    trusted: (event) => windows.trusted(event),
+    invalidate: () => windows.invalidate(),
+    beforeLogout: () => windows.shutdown(),
+  });
+  let shuttingDown = false;
+  window.on('close', (event) => {
+    if (shuttingDown) return;
+    event.preventDefault();
+    shuttingDown = true;
+    void windows.shutdown().finally(() => window.destroy());
+  });
   registerCatalog(
     window,
     dev

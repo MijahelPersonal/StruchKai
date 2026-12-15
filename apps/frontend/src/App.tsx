@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Account, type Profile } from './Account.js';
 import { Catalog } from './Catalog.js';
 import { EpisodeBot } from './EpisodeBot.js';
-import { Player } from './player/Player.js';
 const sections = [
   'Inicio',
   'Anime',
@@ -17,6 +16,8 @@ type Section = (typeof sections)[number];
 type HistoryItem = {
   episodeId: string;
   title: string;
+  animeTitle?: string;
+  number?: number;
   positionSeconds: number;
   completed: boolean;
 };
@@ -38,14 +39,13 @@ export function App() {
     [profile, setProfile] = useState<Profile | null>(null),
     [section, setSection] = useState<Section>('Inicio'),
     [message, setMessage] = useState(''),
-    [history, setHistory] = useState<HistoryItem[]>([]),
-    [player, setPlayer] = useState(false);
+    [localTitle, setLocalTitle] = useState<string | undefined>(undefined),
+    [history, setHistory] = useState<HistoryItem[]>([]);
   const generation = useRef(0),
     checking = useRef(false);
   function accept(next: Profile | null) {
     generation.current++;
     setHistory([]);
-    setPlayer(false);
     if (next && validProfile(next)) {
       setProfile(next);
       setStatus('authenticated');
@@ -53,7 +53,6 @@ export function App() {
     } else {
       setProfile(null);
       setStatus('anonymous');
-      setPlayer(false);
       setHistory([]);
     }
     setSection('Inicio');
@@ -71,20 +70,17 @@ export function App() {
         setMessage(reply.error);
         setProfile(null);
         setStatus('anonymous');
-        setPlayer(false);
       } else if (validProfile(reply?.data)) {
         setProfile(reply.data);
         setStatus('authenticated');
       } else {
         setProfile(null);
         setStatus('anonymous');
-        setPlayer(false);
       }
     } catch {
       if (token === generation.current) {
         setProfile(null);
         setStatus('anonymous');
-        setPlayer(false);
         setMessage(
           'No se pudo verificar la sesión. Reintenta cuando el servicio esté disponible.',
         );
@@ -104,6 +100,32 @@ export function App() {
       window.removeEventListener('focus', focus);
     };
   }, []);
+  useEffect(() => {
+    setHistory([]);
+    if (status !== 'authenticated') return;
+    let live = true;
+    void window.struchkaiAuth
+      ?.run('player-history')
+      .then((reply) => {
+        if (live && Array.isArray(reply.data))
+          setHistory(
+            reply.data.filter(
+              (row): row is HistoryItem =>
+                Boolean(row) &&
+                typeof row === 'object' &&
+                typeof row.episodeId === 'string' &&
+                typeof row.title === 'string' &&
+                typeof row.positionSeconds === 'number',
+            ),
+          );
+      })
+      .catch(() => {
+        if (live) setMessage('No se pudo consultar el historial');
+      });
+    return () => {
+      live = false;
+    };
+  }, [status, profile?.profileId]);
   if (status === 'checking')
     return (
       <main>
@@ -134,7 +156,6 @@ export function App() {
             generation.current++;
             setStatus('checking');
             setProfile(null);
-            setPlayer(false);
             setHistory([]);
             void window.struchkaiAuth
               ?.run('logout')
@@ -151,10 +172,9 @@ export function App() {
             key={item}
             aria-current={section === item ? 'page' : undefined}
             onClick={() => {
-              setPlayer(false);
               setSection(item);
               const requestGeneration = generation.current;
-              if (item === 'Historial')
+              if (item === 'Historial' || item === 'Inicio')
                 void window.struchkaiAuth
                   ?.run('player-history')
                   .then((reply) => {
@@ -192,16 +212,44 @@ export function App() {
       )}
       {section === 'Anime' && (
         <>
-          <Catalog key="anime" initialKind="anime" />
-          <button onClick={() => setPlayer(!player)}>
-            {player
-              ? 'Cerrar área multimedia'
-              : 'Abrir reproductor de archivos autorizados'}
+          <Catalog
+            key={localTitle ?? 'anime'}
+            initialKind="anime"
+            localId={localTitle}
+          />
+          <button
+            onClick={() =>
+              void window.struchkaiWindows
+                ?.open({ kind: 'player', title: 'Archivos autorizados' })
+                .then((reply) =>
+                  setMessage(
+                    reply.error ?? 'Reproductor abierto en otra ventana',
+                  ),
+                )
+            }
+          >
+            Abrir reproductor de archivos autorizados
           </button>
-          {player && <Player />}
+          <p role="status">{message}</p>
         </>
       )}
-      {section === 'Manga' && <Catalog key="manga" initialKind="manga" />}
+      {section === 'Manga' && (
+        <>
+          <Catalog key="manga" initialKind="manga" />
+          <button
+            onClick={() =>
+              void window.struchkaiWindows
+                ?.open({ kind: 'reader', title: 'Lector de manga' })
+                .then((reply) =>
+                  setMessage(reply.error ?? 'Lector abierto en otra ventana'),
+                )
+            }
+          >
+            Abrir ventana de lectura
+          </button>
+          <p role="status">{message}</p>
+        </>
+      )}
       {section === 'Biblioteca' && (
         <Account
           key={profile.profileId + 'library'}
@@ -210,7 +258,14 @@ export function App() {
           view="library"
         />
       )}
-      {section === 'Novedades' && <EpisodeBot />}
+      {section === 'Novedades' && (
+        <EpisodeBot
+          onOpen={(id) => {
+            setLocalTitle(id);
+            setSection('Anime');
+          }}
+        />
+      )}
       {section === 'Perfil' && (
         <Account
           key={profile.profileId}
@@ -218,18 +273,47 @@ export function App() {
           onProfile={accept}
         />
       )}
-      {section === 'Historial' && (
+      {(section === 'Historial' || section === 'Inicio') && (
         <>
           <p role="status">{message}</p>
-          {!history.length ? (
+          {section === 'Inicio' && <h3>Continuar viendo</h3>}
+          {!(
+            section === 'Inicio'
+              ? history.filter((item) => !item.completed)
+              : history
+          ).length ? (
             <p>No hay historial disponible.</p>
           ) : (
             <ul>
-              {history.map((item) => (
+              {(section === 'Inicio'
+                ? history.filter((item) => !item.completed)
+                : history
+              ).map((item) => (
                 <li key={item.episodeId}>
                   {item.title || 'Episodio sin título'} ·{' '}
                   {Math.floor(item.positionSeconds)} segundos ·{' '}
                   {item.completed ? 'Visto' : 'En curso'}
+                  <button
+                    onClick={() =>
+                      void window.struchkaiWindows
+                        ?.open({
+                          kind: 'player',
+                          title: item.animeTitle ?? item.title ?? 'Anime',
+                          episodeId: item.episodeId,
+                          ...(item.number == null
+                            ? {}
+                            : { number: item.number }),
+                        })
+                        .then((reply) =>
+                          setMessage(
+                            reply.error ??
+                              'Elige el archivo autorizado para continuar',
+                          ),
+                        )
+                    }
+                  >
+                    Continuar con archivo autorizado
+                  </button>
                 </li>
               ))}
             </ul>

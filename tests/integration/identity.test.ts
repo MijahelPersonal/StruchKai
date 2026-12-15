@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -6,12 +8,23 @@ import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { requireLocalAdminUrl } from '@struchkai/database';
+import { requireLocalAdminUrl, createDatabase } from '@struchkai/database';
 test(
   'OIDC valida tokens y aísla perfiles, favoritos, administración y sesiones',
   { skip: !process.env.STRUCHKAI_TEST_DATABASE_URL, timeout: 20000 },
   async (t) => {
     const url = requireLocalAdminUrl('STRUCHKAI_TEST_DATABASE_URL');
+    const setup = createDatabase(url);
+    try {
+      await setup.pool.query(
+        await readFile(
+          new URL('../../infra/postgres-playback-grants.sql', import.meta.url),
+          'utf8',
+        ),
+      );
+    } finally {
+      await setup.pool.end();
+    }
     const pair = await generateKeyPair('RS256', { extractable: true });
     const key = {
       ...(await exportJWK(pair.publicKey)),
@@ -192,6 +205,66 @@ test(
     assert.equal(
       (await (await call(library + '/favorites', a)).json()).total,
       1,
+    );
+    // Real PostgreSQL and authenticated HTTP: resolve the canonical episode instead of trusting a renderer UUID.
+    const detail = await (await call('anime/atlas-del-viento')).json();
+    const resolved = await call(
+      'playback/episodes/' + detail.episodes[0].id,
+      a,
+    );
+    assert.equal(resolved.status, 200);
+    const episode = await resolved.json();
+    const progress = {
+      episodeId: episode.episodeId,
+      eventId: randomUUID(),
+      positionSeconds: 12,
+      durationSeconds: 60,
+      completed: false,
+    };
+    assert.equal(
+      (await call('playback/progress', a, 'PUT', progress)).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call('playback/progress', a, 'PUT', {
+          ...progress,
+          positionSeconds: 25,
+        })
+      ).status,
+      200,
+    );
+    const persisted = await (
+      await call('playback/progress/' + episode.episodeId, a)
+    ).json();
+    assert.equal(
+      persisted.positionSeconds,
+      12,
+      'A repeated event must not overwrite progress',
+    );
+    assert.equal(
+      await (await call('playback/progress/' + episode.episodeId, b)).json(),
+      null,
+      'Profiles cannot read another profile progress',
+    );
+    assert.equal(
+      (await (await call('playback/history', a)).json())[0].episodeId,
+      episode.episodeId,
+    );
+    assert.deepEqual(await (await call('playback/history', b)).json(), []);
+    assert.equal(
+      (
+        await call('playback/progress', a, 'PUT', {
+          ...progress,
+          eventId: randomUUID(),
+          profileId: 'forged',
+        })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (await call('playback/progress', undefined, 'PUT', progress)).status,
+      401,
     );
     const sessions = (await (
       await call('account/sessions', a)

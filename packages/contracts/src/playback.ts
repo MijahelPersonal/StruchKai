@@ -106,3 +106,41 @@ export function parsePlayerPreferences(input: unknown): PlayerPreferences {
     throw new ContractError('INVALID_PARAMETERS', 'Preferencias inválidas');
   return p as unknown as PlayerPreferences;
 }
+
+export interface MediaWindowRequest {
+  kind: 'player' | 'reader';
+  title: string;
+  episodeId?: string;
+  number?: number;
+  language?: string;
+}
+export function parseMediaWindowRequest(input: unknown): MediaWindowRequest {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new ContractError('INVALID_PARAMETERS', 'Ventana inválida');
+  const v = input as Record<string, unknown>;
+  if (
+    Object.keys(v).some(
+      (k) => !['kind', 'title', 'episodeId', 'number', 'language'].includes(k),
+    ) ||
+    !['player', 'reader'].includes(String(v.kind)) ||
+    typeof v.title !== 'string' ||
+    !v.title.trim() ||
+    v.title.length > 200 ||
+    Array.from(v.title).some((char) => char.charCodeAt(0) < 32) ||
+    (v.number !== undefined &&
+      (typeof v.number !== 'number' ||
+        !Number.isFinite(v.number) ||
+        v.number < 0)) ||
+    (v.language !== undefined &&
+      (typeof v.language !== 'string' ||
+        !/^[a-z]{2}(-[a-z]{2})?$/.test(v.language)))
+  )
+    throw new ContractError('INVALID_PARAMETERS', 'Ventana inválida');
+  return {
+    kind: v.kind as MediaWindowRequest['kind'],
+    title: v.title.trim(),
+    ...(v.episodeId === undefined ? {} : { episodeId: parseUuid(v.episodeId) }),
+    ...(v.number === undefined ? {} : { number: v.number as number }),
+    ...(v.language === undefined ? {} : { language: v.language as string }),
+  };
+}

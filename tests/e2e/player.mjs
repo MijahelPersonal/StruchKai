@@ -10,10 +10,16 @@ try {
   app = await electron.launch({
     args: ['--user-data-dir=' + dir, 'apps/desktop'],
   });
-  const page = await authenticatedDesktop(app);
-  await page
+  const main = await authenticatedDesktop(app);
+  await main
     .getByRole('button', { name: 'Abrir reproductor de archivos autorizados' })
     .click();
+  const page = await app.waitForEvent('window', {
+    predicate: (p) => p !== main,
+  });
+  await page
+    .getByRole('region', { name: 'Reproductor', exact: true })
+    .waitFor();
   const data = await page.evaluate(async () => {
     const canvas = globalThis.document.createElement('canvas');
     canvas.width = 160;

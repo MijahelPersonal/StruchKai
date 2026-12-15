@@ -20,3 +20,22 @@ contextBridge.exposeInMainWorld(
       ipcRenderer.invoke('struchkai:auth', action, value),
   }),
 );
+
+contextBridge.exposeInMainWorld(
+  'struchkaiWindows',
+  Object.freeze({
+    open: (input: unknown) =>
+      ipcRenderer.invoke('struchkai:windows', 'open', input),
+    context: () => ipcRenderer.invoke('struchkai:windows', 'context'),
+    onClosing: (flush: () => Promise<void>) => {
+      const listener = () => {
+        void Promise.resolve()
+          .then(flush)
+          .finally(() => ipcRenderer.send('struchkai:window-flushed'));
+      };
+      ipcRenderer.on('struchkai:window-closing', listener);
+      return () =>
+        ipcRenderer.removeListener('struchkai:window-closing', listener);
+    },
+  }),
+);

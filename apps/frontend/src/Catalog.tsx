@@ -54,8 +54,10 @@ function Cover({ title }: { title: ExternalTitle }) {
 }
 export function Catalog({
   initialKind = 'anime',
+  localId,
 }: {
   initialKind?: MediaKind;
+  localId?: string;
 }) {
   const [providers, setProviders] = useState<ExternalProviderSummary[]>([]);
   const [kind, setKind] = useState<MediaKind>(initialKind);
@@ -80,6 +82,67 @@ export function Catalog({
       .then(setProviders)
       .catch((error) => setMessage(error.message));
   }, []);
+  useEffect(() => {
+    if (!localId) return;
+    let live = true;
+    void window.struchkaiAuth
+      ?.run('player-title', localId)
+      .then(async (reply) => {
+        if (!live) return;
+        if (reply.error || !reply.data) {
+          setMessage(reply.error ?? 'Ficha no disponible');
+          return;
+        }
+        const input = reply.data as {
+          provider: string;
+          id: string;
+          kind: MediaKind;
+        };
+        const title = await catalog<ExternalTitle>('detail', input);
+        if (live) {
+          setProvider(input.provider);
+          void open(title);
+        }
+      })
+      .catch(() => {
+        if (live) setMessage('No se pudo abrir la ficha de la notificación');
+      });
+    return () => {
+      live = false;
+    };
+  }, [localId]);
+  async function openRelease(item: ExternalRelease) {
+    if (!selected) return;
+    if (selected.kind === 'manga') {
+      const reply = await window.struchkaiWindows?.open({
+        kind: 'reader',
+        title: selected.title,
+        ...(item.number === null ? {} : { number: item.number }),
+        ...(item.language ? { language: item.language } : {}),
+      });
+      setMessage(
+        reply?.error ??
+          'Lector preparado; esta fuente no proporciona páginas autorizadas a StruchKai.',
+      );
+      return;
+    }
+    const reply = await window.struchkaiAuth?.run('player-resolve', item.id);
+    if (reply?.error || !reply?.data) {
+      setMessage(reply?.error ?? 'Episodio no disponible en el catálogo local');
+      return;
+    }
+    const episode = reply.data as { episodeId: string };
+    const opened = await window.struchkaiWindows?.open({
+      kind: 'player',
+      title: selected.title,
+      episodeId: episode.episodeId,
+      ...(item.number === null ? {} : { number: item.number }),
+    });
+    setMessage(
+      opened?.error ??
+        'Selecciona un archivo autorizado en la ventana de reproducción.',
+    );
+  }
   const available = providers.filter((item) =>
     item.settings.kinds.includes(kind),
   );
@@ -256,6 +319,10 @@ export function Catalog({
         {current?.settings.attribution} · Estado observado:{' '}
         {current?.availability.state ?? 'sin consultar'}.{' '}
         {current?.settings.reason}
+      </p>
+      <p>
+        Capacidades: {current?.capabilities?.join(', ') || 'Sin consultar'}. Sin
+        reproducción autorizada: las publicaciones son información del catálogo.
       </p>
       {available
         .filter((item) => !item.settings.enabled)
@@ -500,6 +567,17 @@ export function Catalog({
                     · {item.availability} ·{' '}
                     {item.language ?? 'Idioma no informado'} ·{' '}
                     {item.publishedAt ?? 'Sin fecha'}
+                    <button
+                      onClick={() =>
+                        void openRelease(item).catch(() =>
+                          setMessage('No se pudo abrir la ventana'),
+                        )
+                      }
+                    >
+                      {kind === 'anime'
+                        ? 'Abrir con archivo autorizado'
+                        : 'Preparar lectura'}
+                    </button>
                     {item.credits.length
                       ? ' · Créditos: ' + item.credits.join(', ')
                       : ''}

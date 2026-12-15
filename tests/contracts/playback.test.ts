@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseProgress, parsePlayerPreferences } from '@struchkai/contracts';
+import {
+  parseProgress,
+  parsePlayerPreferences,
+  parseMediaWindowRequest,
+} from '@struchkai/contracts';
 import { subtitleToVtt } from '../../packages/playback/src/subtitles.ts';
 test('Progreso valida eventos, duración, posición y preferencias sin aceptar HTML en subtítulos', () => {
   const id = '11111111-1111-4111-8111-111111111111';
@@ -28,4 +32,20 @@ test('Progreso valida eventos, duración, posición y preferencias sin aceptar H
   assert.match(vtt, /WEBVTT/);
   assert.equal(vtt.includes('<b>'), false);
   assert.throws(() => subtitleToVtt('invalid'));
+});
+
+test('Ventanas privadas rechazan URLs, rutas, identidades arbitrarias y campos desconocidos', () => {
+  assert.equal(
+    parseMediaWindowRequest({ kind: 'player', title: ' Anime ' }).title,
+    'Anime',
+  );
+  for (const input of [
+    { kind: 'admin', title: 'A' },
+    { kind: 'player', title: 'A', url: 'https://example.org/video.mp4' },
+    { kind: 'reader', title: 'A', profileId: 'another' },
+    { kind: 'player', title: 'A', episodeId: 'not-a-uuid' },
+    { kind: 'player', title: 'A', number: NaN },
+    { kind: 'player', title: 'A', language: '../../x' },
+  ])
+    assert.throws(() => parseMediaWindowRequest(input));
 });

@@ -3,7 +3,7 @@ import type {
   EpisodeSubscription,
   EpisodeNotification,
 } from '@struchkai/contracts';
-export function EpisodeBot() {
+export function EpisodeBot({ onOpen }: { onOpen?: (mediaId: string) => void }) {
   const [targets, setTargets] = useState<EpisodeSubscription[]>([]),
     [notifications, setNotifications] = useState<EpisodeNotification[]>([]),
     [message, setMessage] = useState(''),
@@ -69,6 +69,9 @@ export function EpisodeBot() {
             {item.payload.title} · Episodio{' '}
             {item.payload.episode ?? 'sin número'} · {item.payload.episodeTitle}{' '}
             · Publicado según Kitsu · Reproducción no disponible{' '}
+            <button onClick={() => onOpen?.(item.payload.mediaId)}>
+              Abrir ficha del anime
+            </button>
             {item.readAt ? (
               ' · Leído'
             ) : (

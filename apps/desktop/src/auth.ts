@@ -6,6 +6,8 @@ import { join } from 'node:path';
 const redirect = 'http://127.0.0.1:43821/oidc/callback';
 const clientId = 'struchkai-desktop';
 type Action =
+  | 'player-resolve'
+  | 'player-title'
   | 'player-save'
   | 'player-progress'
   | 'player-history'
@@ -34,6 +36,11 @@ export function registerAuth(
   window: BrowserWindow,
   rendererUrl: string,
   smoke = false,
+  lifecycle?: {
+    trusted(event: Electron.IpcMainInvokeEvent): boolean;
+    invalidate(): void;
+    beforeLogout(): Promise<void>;
+  },
 ) {
   const issuer = new URL(
     process.env.STRUCHKAI_OIDC_ISSUER ??
@@ -162,13 +169,22 @@ export function registerAuth(
       server.closeAllConnections();
     }
   }
-  async function refresh() {
+  let refreshing: Promise<boolean> | undefined;
+  function refresh(): Promise<boolean> {
+    return (refreshing ??= refreshOnce().finally(() => {
+      refreshing = undefined;
+    }));
+  }
+  async function refreshOnce() {
     let refreshToken = tokens?.refresh_token;
     if (!refreshToken && canStore()) {
       const data = await readFile(file).catch(() => undefined);
       if (data) refreshToken = safeStorage.decryptString(data);
     }
-    if (!refreshToken) return false;
+    if (!refreshToken) {
+      lifecycle?.invalidate();
+      return false;
+    }
     try {
       tokens = await oidc.refreshTokenGrant(
         await configuration(),
@@ -184,6 +200,7 @@ export function registerAuth(
       )
         throw error;
       tokens = undefined;
+      lifecycle?.invalidate();
       await rm(file, { force: true });
       return false;
     }
@@ -205,11 +222,14 @@ export function registerAuth(
     if (response.status === 401 && (await refresh())) response = await send();
     if (response.status === 401) {
       tokens = undefined;
+      lifecycle?.invalidate();
       await rm(file, { force: true });
       return null;
     }
-    if (response.status === 403)
+    if (response.status === 403) {
+      lifecycle?.invalidate();
       throw new Error('Verifica tu correo o revisa los permisos de la cuenta');
+    }
     if (!response.ok) throw new Error('No se pudo completar la operación');
     return response.status === 204
       ? true
@@ -219,9 +239,21 @@ export function registerAuth(
     'struchkai:auth',
     async (event, action: Action, value: unknown) => {
       if (
-        event.sender !== window.webContents ||
-        event.senderFrame !== window.webContents.mainFrame ||
-        event.senderFrame.url !== rendererUrl
+        !(
+          lifecycle?.trusted(event) ??
+          (event.sender === window.webContents &&
+            event.senderFrame === window.webContents.mainFrame &&
+            event.senderFrame.url === rendererUrl)
+        ) ||
+        (event.sender !== window.webContents &&
+          ![
+            'account',
+            'player-save',
+            'player-progress',
+            'player-history',
+            'player-preferences',
+            'player-set-preferences',
+          ].includes(action))
       )
         return { error: 'Operación no disponible' };
       if (smoke)
@@ -232,8 +264,15 @@ export function registerAuth(
         pendingGrant?.abort();
         return { data: Boolean(pendingGrant) };
       }
+      if (action === 'player-save') {
+        const deadline = Date.now() + 9000;
+        while (running && !loggingOut && Date.now() < deadline)
+          await new Promise((resolve) => setTimeout(resolve, 25));
+      }
       if (action === 'logout') {
         if (loggingOut) return { error: 'Operación no disponible' };
+        await lifecycle?.beforeLogout();
+        lifecycle?.invalidate();
         loggingOut = true;
         pendingGrant?.abort();
         while (running) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -242,6 +281,21 @@ export function registerAuth(
       running = true;
       try {
         switch (action) {
+          case 'player-resolve':
+          case 'player-title':
+            if (
+              typeof value !== 'string' ||
+              value.length > 80 ||
+              !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+            )
+              throw new Error('Identificador inválido');
+            return {
+              data: await call(
+                (action === 'player-resolve'
+                  ? 'playback/episodes/'
+                  : 'playback/titles/') + value,
+              ),
+            };
           case 'player-save':
             return { data: await call('playback/progress', 'PUT', value) };
           case 'player-preferences':
@@ -376,4 +430,5 @@ export function registerAuth(
       }
     },
   );
+  return { account: () => call('account') };
 }
