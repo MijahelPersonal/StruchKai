@@ -11,6 +11,7 @@
     "packages/*"
   ],
   "scripts": {
+    "test:player": "npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/player.mjs",
     "start:local": "node scripts/start-local.mjs",
     "dev": "npm run dev -w @struchkai/frontend",
     "dev:admin": "npm run dev -w @struchkai/admin",

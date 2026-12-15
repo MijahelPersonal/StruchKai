@@ -1,4 +1,5 @@
 import { DatabaseModule, Database } from './database.module.js';
+import { PlaybackModule } from './modules/playback/playback.module.js';
 import { ApiFailure } from './http.js';
 import { AnimeModule } from './modules/anime/anime.module.js';
 import { MangaModule } from './modules/manga/manga.module.js';
@@ -35,6 +36,7 @@ class HealthController {
 @Module({
   imports: [
     DatabaseModule,
+    PlaybackModule,
     IdentityModule,
     UsersModule,
     CatalogModule,

@@ -1,5 +1,6 @@
 export * from './external.js';
 export * from './automation.js';
+export * from './playback.js';
 export type EntityId = string;
 export const mediaKinds = ['anime', 'manga'] as const;
 export type MediaKind = (typeof mediaKinds)[number];

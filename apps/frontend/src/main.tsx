@@ -1,6 +1,7 @@
 import { Account } from './Account.js';
 import { Catalog } from './Catalog.js';
 import { EpisodeBot } from './EpisodeBot.js';
+import { Player } from './player/Player.js';
 import { createRoot } from 'react-dom/client';
 
 const root = document.getElementById('root');
@@ -12,5 +13,6 @@ createRoot(root).render(
     <Account />
     <Catalog />
     <EpisodeBot />
+    <Player />
   </main>,
 );

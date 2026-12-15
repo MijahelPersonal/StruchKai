@@ -1,0 +1,384 @@
+import { useEffect, useRef, useState } from 'react';
+import { subtitleToVtt } from '@struchkai/playback';
+import { MediaEngine } from './engine.js';
+import { openMediaFiles, localHls, type LocalEpisode } from './files.js';
+export function Player() {
+  const video = useRef<HTMLVideoElement>(null),
+    engine = useRef<MediaEngine | null>(null),
+    cleanup = useRef<() => void>(() => {});
+  const [episodes, setEpisodes] = useState<LocalEpisode[]>([]),
+    [index, setIndex] = useState(0),
+    [message, setMessage] = useState(
+      'Elige archivos propios o con permiso de reproducción. Las fuentes de metadatos no proporcionan vídeos.',
+    ),
+    [position, setPosition] = useState(0),
+    [duration, setDuration] = useState(0),
+    [auto, setAuto] = useState(false),
+    [revision, setRevision] = useState(0),
+    [subtitle, setSubtitle] = useState<string | null>(null);
+  const active = episodes[index];
+  const [episodeId, setEpisodeId] = useState('');
+  const subtitleRef = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      if (subtitleRef.current) URL.revokeObjectURL(subtitleRef.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    const v = video.current;
+    if (!v || !episodeId) return;
+    let stopped = false;
+    const save = () => {
+      if (!v.duration || !Number.isFinite(v.duration)) return;
+      void window.struchkaiAuth
+        ?.run('player-save', {
+          episodeId,
+          eventId: crypto.randomUUID(),
+          positionSeconds: Math.min(v.currentTime, v.duration),
+          durationSeconds: v.duration,
+          completed: v.ended || v.currentTime / v.duration >= 0.95,
+        })
+        .then((reply) => {
+          if (reply.error && !stopped) setMessage(reply.error);
+        });
+    };
+    void window.struchkaiAuth
+      ?.run('player-progress', episodeId)
+      .then((reply) => {
+        if (!stopped && reply.data) {
+          const p = reply.data as {
+            positionSeconds: number;
+            completed: boolean;
+          };
+          if (!p.completed) v.currentTime = p.positionSeconds;
+        }
+      });
+    const timer = setInterval(save, 15000);
+    v.addEventListener('pause', save);
+    v.addEventListener('ended', save);
+    return () => {
+      save();
+      stopped = true;
+      clearInterval(timer);
+      v.removeEventListener('pause', save);
+      v.removeEventListener('ended', save);
+    };
+  }, [episodeId, active]);
+  useEffect(() => {
+    if (!video.current) return;
+    const instance = new MediaEngine(
+      video.current,
+      () => setRevision((v) => v + 1),
+      setMessage,
+    );
+    engine.current = instance;
+    return () => {
+      instance.destroy();
+      cleanup.current();
+    };
+  }, []);
+  useEffect(() => {
+    if (!active || !engine.current) return;
+    try {
+      engine.current.load(active.url, active.format);
+      setMessage('Preparado');
+    } catch (error) {
+      setMessage(String(error));
+    }
+    return () => engine.current?.destroy();
+  }, [active]);
+  async function choose(files: File[]) {
+    engine.current?.destroy();
+    cleanup.current();
+    setEpisodes([]);
+    try {
+      const opened = openMediaFiles(files);
+      cleanup.current = opened.revoke;
+      const hls = await localHls(files, opened.map, opened.urls);
+      setEpisodes([...opened.episodes, ...hls]);
+      setIndex(0);
+    } catch (error) {
+      cleanup.current();
+      setMessage(String(error));
+    }
+  }
+  const seek = (delta: number) => {
+    if (video.current && Number.isFinite(video.current.duration))
+      video.current.currentTime = Math.min(
+        video.current.duration,
+        Math.max(0, video.current.currentTime + delta),
+      );
+  };
+  const play = () => {
+    const v = video.current;
+    if (v)
+      void (v.paused ? v.play() : Promise.resolve(v.pause())).catch(() =>
+        setMessage('Pulsa reproducir para iniciar el vídeo'),
+      );
+  };
+  const qualities = engine.current?.qualities() ?? [],
+    audio = engine.current?.audio() ?? [];
+  void revision;
+  return (
+    <section aria-label="Reproductor">
+      <h2>Reproductor StruchKai</h2>
+      <p>{message}</p>
+      <label>
+        Archivos multimedia autorizados{' '}
+        <input
+          type="file"
+          multiple
+          accept=".mp4,.webm,.m3u8,.ts,.m4s,.aac,.mp3"
+          onChange={(event) =>
+            void choose(Array.from(event.target.files ?? []))
+          }
+        />
+      </label>
+      <p>
+        Para HLS selecciona juntos manifest y segmentos locales sin cifrar. No
+        se aceptan enlaces externos dentro del manifest.
+      </p>
+      <h3>{active?.name ?? 'Sin fuente autorizada seleccionada'}</h3>
+      <label>
+        ID del episodio del catálogo para guardar progreso{' '}
+        <input
+          value={episodeId}
+          onChange={(event) => setEpisodeId(event.target.value)}
+          placeholder="UUID del episodio (requiere sesión)"
+        />
+      </label>
+      <video
+        ref={video}
+        controls
+        playsInline
+        preload="metadata"
+        aria-label="Vídeo"
+        style={{ width: '100%', maxHeight: 520, background: '#111' }}
+        onTimeUpdate={() => setPosition(video.current?.currentTime ?? 0)}
+        onDurationChange={() =>
+          setDuration(
+            Number.isFinite(video.current?.duration)
+              ? video.current!.duration
+              : 0,
+          )
+        }
+        onWaiting={() => setMessage('Almacenando en búfer…')}
+        onPlaying={() => setMessage('Reproduciendo')}
+        onPause={() => setMessage('En pausa')}
+        onError={() =>
+          setMessage(
+            'Formato no compatible, archivo dañado o fuente no disponible',
+          )
+        }
+        onEnded={() => {
+          if (auto && index + 1 < episodes.length) setIndex(index + 1);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === ' ') {
+            event.preventDefault();
+            play();
+          }
+          if (event.key === 'ArrowRight') seek(10);
+          if (event.key === 'ArrowLeft') seek(-10);
+        }}
+      >
+        {subtitle && (
+          <track
+            key={subtitle}
+            kind="subtitles"
+            src={subtitle}
+            label="Subtítulo local"
+            default
+          />
+        )}
+      </video>
+      <p>
+        {Math.floor(position)} / {Math.floor(duration)} segundos
+      </p>
+      <button disabled={!active} onClick={play}>
+        Reproducir / Pausar
+      </button>
+      <button disabled={!active} onClick={() => seek(-10)}>
+        −10 s
+      </button>
+      <button disabled={!active} onClick={() => seek(10)}>
+        +10 s
+      </button>
+      <button
+        disabled={!active}
+        onClick={() => {
+          if (video.current) video.current.currentTime = 0;
+        }}
+      >
+        Reiniciar
+      </button>
+      <button
+        disabled={!active}
+        onClick={() =>
+          void video.current
+            ?.requestFullscreen()
+            .catch(() => setMessage('Pantalla completa no disponible'))
+        }
+      >
+        Pantalla completa
+      </button>
+      <button
+        disabled={!active || !document.pictureInPictureEnabled}
+        onClick={() =>
+          void video.current
+            ?.requestPictureInPicture()
+            .catch(() => setMessage('Picture-in-Picture no disponible'))
+        }
+      >
+        Picture-in-Picture
+      </button>
+      <label>
+        Volumen{' '}
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          defaultValue={1}
+          onChange={(event) => {
+            if (video.current)
+              video.current.volume = Number(event.target.value);
+          }}
+        />
+      </label>
+      <button
+        onClick={() => {
+          if (video.current) video.current.muted = !video.current.muted;
+        }}
+      >
+        Silenciar
+      </button>
+      <label>
+        Velocidad{' '}
+        <select
+          defaultValue="1"
+          onChange={(event) => {
+            if (video.current)
+              video.current.playbackRate = Number(event.target.value);
+          }}
+        >
+          {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((speed) => (
+            <option key={speed}>{speed}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Calidad{' '}
+        <select
+          disabled={!qualities.length}
+          defaultValue="-1"
+          onChange={(event) =>
+            engine.current?.quality(Number(event.target.value))
+          }
+        >
+          <option value="-1">Automática / original</option>
+          {qualities.map((q) => (
+            <option key={q.index} value={q.index}>
+              {q.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Audio{' '}
+        <select
+          disabled={!audio.length}
+          onChange={(event) =>
+            engine.current?.setAudio(Number(event.target.value))
+          }
+        >
+          {audio.length ? (
+            audio.map((a) => (
+              <option key={a.index} value={a.index}>
+                {a.label}
+              </option>
+            ))
+          ) : (
+            <option>Pista original</option>
+          )}
+        </select>
+      </label>
+      <label>
+        WebVTT local{' '}
+        <input
+          type="file"
+          accept=".vtt,.srt"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (!file || file.size > 1024 * 1024) return;
+            void file
+              .text()
+              .then((text) => {
+                const vtt = subtitleToVtt(text);
+                if (subtitleRef.current)
+                  URL.revokeObjectURL(subtitleRef.current);
+                const url = URL.createObjectURL(
+                  new Blob([vtt], { type: 'text/vtt' }),
+                );
+                subtitleRef.current = url;
+                setSubtitle(url);
+              })
+              .catch(() => setMessage('Subtítulo inválido'));
+          }}
+        />
+      </label>
+      <button
+        disabled={!subtitle}
+        onClick={() => {
+          if (video.current)
+            for (const track of video.current.textTracks)
+              track.mode = track.mode === 'showing' ? 'disabled' : 'showing';
+        }}
+      >
+        Activar / desactivar subtítulos
+      </button>
+      <label>
+        Episodio{' '}
+        <select
+          disabled={!episodes.length}
+          value={index}
+          onChange={(event) => setIndex(Number(event.target.value))}
+        >
+          {episodes.map((episode, i) => (
+            <option key={episode.id} value={i}>
+              {episode.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button disabled={index === 0} onClick={() => setIndex(index - 1)}>
+        Anterior
+      </button>
+      <button
+        disabled={index + 1 >= episodes.length}
+        onClick={() => setIndex(index + 1)}
+      >
+        Siguiente
+      </button>
+      <label>
+        <input
+          type="checkbox"
+          checked={auto}
+          onChange={(event) => setAuto(event.target.checked)}
+        />
+        Siguiente automático
+      </label>
+      <button
+        onClick={() => {
+          engine.current?.destroy();
+          cleanup.current();
+          setEpisodes([]);
+          setMessage('Reproductor cerrado');
+        }}
+      >
+        Cerrar reproductor
+      </button>
+    </section>
+  );
+}

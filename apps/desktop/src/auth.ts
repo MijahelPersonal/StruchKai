@@ -6,6 +6,11 @@ import { join } from 'node:path';
 const redirect = 'http://127.0.0.1:43821/oidc/callback';
 const clientId = 'struchkai-desktop';
 type Action =
+  | 'player-save'
+  | 'player-progress'
+  | 'player-history'
+  | 'player-preferences'
+  | 'player-set-preferences'
   | 'bot-list'
   | 'bot-follow'
   | 'bot-unfollow'
@@ -230,6 +235,21 @@ export function registerAuth(
       running = true;
       try {
         switch (action) {
+          case 'player-save':
+            return { data: await call('playback/progress', 'PUT', value) };
+          case 'player-preferences':
+            return { data: await call('playback/preferences') };
+          case 'player-set-preferences':
+            return { data: await call('playback/preferences', 'PUT', value) };
+          case 'player-history':
+            return { data: await call('playback/history') };
+          case 'player-progress':
+            if (
+              typeof value !== 'string' ||
+              !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+            )
+              throw new Error('Episodio inválido');
+            return { data: await call('playback/progress/' + value) };
           case 'bot-list':
             return { data: await call('automation/subscriptions') };
           case 'bot-notifications':

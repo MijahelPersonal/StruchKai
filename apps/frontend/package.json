@@ -9,7 +9,9 @@
     "dev": "vite --host 127.0.0.1 --strictPort"
   },
   "dependencies": {
+    "@struchkai/playback": "0.0.0",
     "@struchkai/contracts": "0.0.0",
+    "hls.js": "1.7.5",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

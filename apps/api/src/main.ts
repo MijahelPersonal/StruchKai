@@ -23,7 +23,9 @@ app.use(
       request.url ?? '/',
       'http://127.0.0.1',
     ).pathname.toLowerCase();
-    if (!/^\/v1\/(account|admin|library|automation)(\/|$)/.test(pathname)) {
+    if (
+      !/^\/v1\/(account|admin|library|automation|playback)(\/|$)/.test(pathname)
+    ) {
       next();
       return;
     }
