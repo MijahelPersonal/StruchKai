@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
   ExternalProviderSummary,
+  PlaybackOffer,
   ExternalTitle,
   ExternalPage,
   ExternalRelease,
@@ -611,6 +612,31 @@ export function Catalog({
                         ? 'Abrir con archivo autorizado'
                         : 'Preparar lectura'}
                     </button>
+                    {kind === 'anime' && (
+                      <button
+                        onClick={() =>
+                          void catalog<PlaybackOffer>('playback', {
+                            provider: selected.source.provider,
+                            id: item.id,
+                          })
+                            .then((offer) =>
+                              setMessage(
+                                offer.reason ??
+                                  'Sin fuente de reproducción autorizada para este episodio.',
+                              ),
+                            )
+                            .catch((error) =>
+                              setMessage(
+                                error instanceof Error
+                                  ? error.message
+                                  : 'No se pudieron consultar las fuentes',
+                              ),
+                            )
+                        }
+                      >
+                        Consultar fuentes remotas
+                      </button>
+                    )}
                     {item.credits.length
                       ? ' · Créditos: ' + item.credits.join(', ')
                       : ''}

@@ -58,6 +58,7 @@ try {
   const offer = service.playback('kitsu', 'kitsu-episode-1');
   assert.equal(offer.authorization, 'not_granted');
   assert.equal(offer.url, null);
+  assert.match(offer.reason, /no concede un enlace de vídeo autorizado/);
   console.info(
     'Resiliencia de servicio: ficha y publicaciones caducadas conservadas, actualización fallida explícita y reproducción no inventada',
   );

@@ -84,6 +84,15 @@ const server = createServer(async (req, res) => {
       descriptor('kitsu', ['anime', 'manga']),
       descriptor('mangadex', ['manga']),
     ]);
+  if (url.pathname.includes('/playback/'))
+    return json({
+      provider: 'kitsu',
+      episodeId: 'release-1',
+      availability: 'unavailable',
+      authorization: 'not_granted',
+      url: null,
+      reason: 'Sin vídeo autorizado: esta fuente solo proporciona metadatos.',
+    });
   if (url.pathname.endsWith('/cover')) {
     res.writeHead(200, { 'Content-Type': 'image/png' });
     return res.end(png);
@@ -181,6 +190,13 @@ try {
     .getByRole('button', { name: 'Anime de fixture', exact: true })
     .click();
   await web.getByText('Publicación 1', { exact: false }).waitFor();
+  await web.getByRole('button', { name: 'Consultar fuentes remotas' }).click();
+  await web
+    .getByText(
+      'Sin vídeo autorizado: esta fuente solo proporciona metadatos.',
+      { exact: true },
+    )
+    .waitFor();
   await web.getByRole('button', { name: 'Más publicaciones' }).click();
   await web.getByText('Publicación 2', { exact: false }).waitFor();
   assert.ok(
@@ -218,6 +234,15 @@ try {
     .getByRole('button', { name: 'Anime de fixture', exact: true })
     .click();
   await window.getByText('Publicación 1', { exact: false }).waitFor();
+  await window
+    .getByRole('button', { name: 'Consultar fuentes remotas' })
+    .click();
+  await window
+    .getByText(
+      'Sin vídeo autorizado: esta fuente solo proporciona metadatos.',
+      { exact: true },
+    )
+    .waitFor();
   await window.waitForFunction(() =>
     [...globalThis.document.images].some(
       (image) => image.src.startsWith('data:image/') && image.naturalWidth > 0,

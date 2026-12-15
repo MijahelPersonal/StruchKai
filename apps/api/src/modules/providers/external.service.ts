@@ -368,6 +368,8 @@ export class ExternalService {
       mode: null,
       url: null,
       authorization: 'not_granted',
+      reason:
+        'Esta fuente proporciona metadatos y publicaciones, pero no concede un enlace de vídeo autorizado a StruchKai. No hay servidores remotos reproducibles configurados para este episodio. Puedes seleccionar un archivo propio con permiso de reproducción.',
     };
   }
 }

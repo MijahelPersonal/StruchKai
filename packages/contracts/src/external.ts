@@ -113,6 +113,7 @@ export interface PlaybackOffer {
   mode: 'external' | 'embed' | 'direct' | null;
   url: string | null;
   authorization: 'provider_granted' | 'not_granted';
+  reason?: string;
 }
 export function parseExternalQuery(
   input: unknown,
@@ -206,6 +207,7 @@ export function parseExternalId(provider: string, value: unknown): string {
   return id;
 }
 export type CatalogAction =
+  | 'playback'
   | 'providers'
   | 'availability'
   | 'genres'
@@ -240,6 +242,12 @@ export function catalogRequest(action: unknown, input: unknown = {}) {
   if (action === 'availability')
     return {
       path: `/v1/external/providers/${provider}/availability`,
+      method: 'GET',
+      image: false,
+    };
+  if (action === 'playback')
+    return {
+      path: `/v1/external/${provider}/playback/${parseId(values.id)}`,
       method: 'GET',
       image: false,
     };

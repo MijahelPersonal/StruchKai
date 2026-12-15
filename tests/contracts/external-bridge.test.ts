@@ -27,3 +27,16 @@ test('El puente de catálogo solo construye operaciones REST cerradas y valida e
     'POST',
   );
 });
+
+test('Consulta de ofertas mantiene rutas cerradas y rechaza URLs y traversal', () => {
+  assert.equal(
+    catalogRequest('playback', { provider: 'kitsu', id: 'release-1' }).path,
+    '/v1/external/kitsu/playback/release-1',
+  );
+  for (const input of [
+    { provider: 'kitsu', id: '../account' },
+    { provider: 'kitsu', id: 'https://example.org/video.mp4' },
+    { provider: 'kitsu', id: 'release-1', url: 'https://example.org' },
+  ])
+    assert.throws(() => catalogRequest('playback', input));
+});

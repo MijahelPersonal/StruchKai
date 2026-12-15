@@ -345,6 +345,7 @@ export const externalOpenApi = {
         enum: ['external', 'embed', 'direct'],
         nullable: true,
       },
+      reason: text,
       url: nullableText,
       authorization: {
         type: 'string',
