@@ -52,10 +52,16 @@ function Cover({ title }: { title: ExternalTitle }) {
     <span>Sin portada disponible</span>
   );
 }
-export function Catalog() {
+export function Catalog({
+  initialKind = 'anime',
+}: {
+  initialKind?: MediaKind;
+}) {
   const [providers, setProviders] = useState<ExternalProviderSummary[]>([]);
-  const [kind, setKind] = useState<MediaKind>('anime');
-  const [provider, setProvider] = useState('kitsu');
+  const [kind, setKind] = useState<MediaKind>(initialKind);
+  const [provider, setProvider] = useState(
+    initialKind === 'anime' ? 'kitsu' : 'mangadex',
+  );
   const [genres, setGenres] = useState<Genre[]>([]);
   const [results, setResults] = useState<ExternalPage<ExternalTitle> | null>(
     null,
@@ -219,6 +225,7 @@ export function Catalog() {
         Tipo{' '}
         <select
           aria-label="Tipo de contenido"
+          disabled
           value={kind}
           onChange={(event) => change(event.target.value as MediaKind)}
         >

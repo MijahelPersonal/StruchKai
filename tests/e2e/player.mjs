@@ -1,3 +1,4 @@
+import { authenticatedDesktop } from './fixtures/session.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,7 +10,10 @@ try {
   app = await electron.launch({
     args: ['--user-data-dir=' + dir, 'apps/desktop'],
   });
-  const page = await app.firstWindow();
+  const page = await authenticatedDesktop(app);
+  await page
+    .getByRole('button', { name: 'Abrir reproductor de archivos autorizados' })
+    .click();
   const data = await page.evaluate(async () => {
     const canvas = globalThis.document.createElement('canvas');
     canvas.width = 160;

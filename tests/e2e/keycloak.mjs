@@ -521,6 +521,7 @@ try {
     await desktop.evaluate(() => {
       globalThis.struchkaiTestOffline = true;
     });
+    await window.getByRole('button', { name: 'Perfil', exact: true }).click();
     await window.getByRole('button', { name: 'Sesiones activas' }).click();
     await window
       .getByRole('status')
@@ -537,6 +538,7 @@ try {
       'Fallo transitorio de renovación conserva la credencial cifrada',
     );
   }
+  await window.getByRole('button', { name: 'Perfil', exact: true }).click();
   await window.getByRole('button', { name: 'Sesiones activas' }).click();
   await window
     .locator('section[aria-label="Cuenta"]')
@@ -593,6 +595,7 @@ try {
     'Recuperación con SMTP local y retorno autenticado a Electron comprobados',
   );
   const accountA = await currentAccount();
+  await window.getByRole('button', { name: 'Biblioteca', exact: true }).click();
   await window.locator('input[name=id]').fill('atlas-del-viento');
   await window.getByRole('button', { name: 'Añadir a mi biblioteca' }).click();
   await window.getByRole('button', { name: 'Marcar favorito' }).click();
@@ -601,6 +604,7 @@ try {
   await window.getByRole('button', { name: 'Registrarme' }).waitFor();
   email = 'struchkai-' + randomBytes(8).toString('hex') + '@example.test';
   await register();
+  await window.getByRole('button', { name: 'Biblioteca', exact: true }).click();
   await window
     .getByRole('button', { name: 'Mi biblioteca', exact: true })
     .click();
@@ -668,6 +672,7 @@ try {
     await interceptBrowser();
     window = await desktop.firstWindow();
     await window.getByText(email, { exact: true }).waitFor({ timeout: 15000 });
+    await window.getByRole('button', { name: 'Perfil', exact: true }).click();
     await window.getByRole('button', { name: 'Sesiones activas' }).click();
     await window
       .locator('section[aria-label="Cuenta"]')

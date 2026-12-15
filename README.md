@@ -1,5 +1,7 @@
 # StruchKai
 
+La [pantalla de acceso está separada de la aplicación](docs/auth-shell.md). Al abrir Electron se verifica primero la sesión; sin una cuenta validada no se montan catálogo, biblioteca, bot ni reproductor. Tras entrar aparece la navegación Inicio, Anime, Manga, Biblioteca, Novedades, Historial, Perfil y Configuración. `npm run test:auth-shell` comprueba esta separación con fixtures; `npm run test:oidc` conserva la validación real con Keycloak.
+
 La [Fase F: bot de episodios](docs/episode-bot.md) añade seguimiento explícito de anime Kitsu y avisos internos por perfil. Abre una ficha Kitsu e inicia sesión para seguirla. Inicia el proceso independiente con `npm run dev:worker`; consulta o detén los seguimientos desde **Bot de episodios**. Tras actualizar aplica las migraciones y `infra/postgres-bot-grants.sql` como propietario. El worker no se arranca automáticamente con Electron y no implementa reproducción de Fase G.
 
 Requiere Node.js 24.11 o posterior de la rama 24 y npm 11. Ejecuta npm ci en la raíz. Configura una base dedicada según la [guía PostgreSQL](docs/postgresql.md).

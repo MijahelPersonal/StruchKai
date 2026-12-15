@@ -1,3 +1,4 @@
+import { authenticatedDesktop, authenticatedWeb } from './fixtures/session.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -14,7 +15,9 @@ let desktop, browser;
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   const web = await browser.newPage();
+  await authenticatedWeb(web);
   await web.goto('http://127.0.0.1:5173');
+  await web.getByRole('button', { name: 'Anime', exact: true }).click();
   await web.getByLabel('Título o título alternativo').fill('Cowboy Bebop');
   await web.getByRole('button', { name: 'Buscar', exact: true }).click();
   await web
@@ -25,7 +28,7 @@ try {
   desktop = await electron.launch({
     args: [...(profile ? ['--user-data-dir=' + profile] : []), 'apps/desktop'],
   });
-  const window = await desktop.firstWindow();
+  const window = await authenticatedDesktop(desktop);
   await window.getByLabel('Título o título alternativo').fill('Cowboy Bebop');
   await window.getByRole('button', { name: 'Buscar', exact: true }).click();
   await window
@@ -73,7 +76,7 @@ try {
       .count(),
     accountButtons,
   );
-  await window.getByLabel('Tipo de contenido').selectOption('manga');
+  await window.getByRole('button', { name: 'Manga', exact: true }).click();
   await window.getByLabel('Título o título alternativo').fill('Blue Period');
   await window.getByRole('button', { name: 'Buscar', exact: true }).click();
   await window

@@ -62,6 +62,7 @@ export function registerAuth(
   let tokens: { access_token: string; refresh_token?: string } | undefined;
   let config: oidc.Configuration | undefined;
   let running = false;
+  let loggingOut = false;
   let pendingGrant: AbortController | undefined;
   async function configuration() {
     return (config ??= await oidc.discovery(
@@ -231,7 +232,13 @@ export function registerAuth(
         pendingGrant?.abort();
         return { data: Boolean(pendingGrant) };
       }
-      if (running) return { error: 'Operación no disponible' };
+      if (action === 'logout') {
+        if (loggingOut) return { error: 'Operación no disponible' };
+        loggingOut = true;
+        pendingGrant?.abort();
+        while (running) await new Promise((resolve) => setTimeout(resolve, 50));
+      } else if (loggingOut || running)
+        return { error: 'Operación no disponible' };
       running = true;
       try {
         switch (action) {
@@ -365,6 +372,7 @@ export function registerAuth(
         };
       } finally {
         running = false;
+        if (action === 'logout') loggingOut = false;
       }
     },
   );
