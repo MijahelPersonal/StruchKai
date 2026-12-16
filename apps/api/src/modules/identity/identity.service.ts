@@ -1,3 +1,4 @@
+import { parseUuid } from '@struchkai/contracts';
 import { Injectable } from '@nestjs/common';
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 import { createHash } from 'node:crypto';
@@ -35,8 +36,13 @@ export class IdentityService {
   private readonly issuer = process.env.STRUCHKAI_OIDC_ISSUER;
   private readonly audience =
     process.env.STRUCHKAI_OIDC_AUDIENCE ?? 'struchkai-api';
-  private readonly client =
-    process.env.STRUCHKAI_OIDC_CLIENT_ID ?? 'struchkai-desktop';
+  private readonly clients = (
+    process.env.STRUCHKAI_OIDC_CLIENT_IDS ??
+    process.env.STRUCHKAI_OIDC_CLIENT_ID ??
+    'struchkai-desktop'
+  )
+    .split(',')
+    .map((v) => v.trim());
   private readonly jwks?: ReturnType<typeof createRemoteJWKSet>;
   constructor(private readonly database: Database) {
     if (!this.issuer) {
@@ -60,6 +66,11 @@ export class IdentityService {
         ))
     )
       throw new Error('Emisor OIDC inválido');
+    if (
+      !this.clients.length ||
+      this.clients.some((v) => !v || !/^[a-zA-Z0-9._-]{1,100}$/.test(v))
+    )
+      throw new Error('Clientes OIDC inválidos');
     this.jwks = createRemoteJWKSet(
       new URL(this.issuer + '/protocol/openid-connect/certs'),
       {
@@ -110,7 +121,8 @@ export class IdentityService {
       typeof sid !== 'string' ||
       !sid ||
       payload.typ !== 'Bearer' ||
-      payload.azp !== this.client
+      typeof payload.azp !== 'string' ||
+      !this.clients.includes(payload.azp)
     )
       throw unauthenticated();
     if (
@@ -171,6 +183,22 @@ export class IdentityService {
       sql`select 1 from user_profiles where slug=${slug} and user_id=${userId}`,
     );
     if (!rows.length) throw denied();
+  }
+  async selectedProfile(req: IncomingMessage, authenticated?: Identity) {
+    const actor = authenticated ?? (await this.authenticate(req)),
+      selected = req.headers['x-struchkai-profile'];
+    if (selected === undefined) return this.profile(actor.userId);
+    const id = parseUuid(selected);
+    const result = await this.database.connection!.pool.query<{
+      profileId: string;
+      slug: string;
+      displayName: string;
+    }>(
+      `SELECT id AS "profileId",slug,display_name AS "displayName" FROM user_profiles WHERE id=$1 AND user_id=$2`,
+      [id, actor.userId],
+    );
+    if (!result.rowCount) throw denied();
+    return result.rows[0];
   }
   async profile(userId: string) {
     const {

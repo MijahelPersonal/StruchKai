@@ -50,3 +50,24 @@ test('Ventanas privadas rechazan URLs, rutas, identidades arbitrarias y campos d
   ])
     assert.throws(() => parseMediaWindowRequest(input));
 });
+
+test('Versiones y lectura compartida validan sincronización sin campos de autorización', async () => {
+  const { parseVersion, parseReadingProgress } =
+    await import('@struchkai/contracts');
+  assert.equal(parseVersion(0), 0);
+  for (const v of [-1, 1.2, '1', Infinity])
+    assert.throws(() => parseVersion(v));
+  assert.throws(() =>
+    parseReadingProgress(
+      { chapterId: '11111111-1111-4111-8111-111111111111', page: 0 },
+      true,
+    ),
+  );
+  assert.throws(() =>
+    parseReadingProgress({
+      chapterId: '11111111-1111-4111-8111-111111111111',
+      page: 0,
+      profileId: 'forged',
+    }),
+  );
+});

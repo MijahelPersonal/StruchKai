@@ -182,6 +182,11 @@ export class WindowManager {
       window.webContents.send('struchkai:window-closing');
     });
   }
+  notifyProgress(kind: 'watch' | 'reading') {
+    const main = this.entries.get('main')?.window;
+    if (main && !main.isDestroyed())
+      main.webContents.send('struchkai:progress-changed', kind);
+  }
   invalidate() {
     this.generation++;
     for (const [role, entry] of this.entries)

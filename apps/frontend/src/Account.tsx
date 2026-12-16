@@ -13,7 +13,12 @@ type Entry = {
   status: string;
 };
 type Session = { id: string; current: boolean; createdAt: string };
-type Reply = { data?: unknown; error?: string };
+type Reply = {
+  data?: unknown;
+  error?: string;
+  code?: string;
+  version?: number;
+};
 declare global {
   interface Window {
     struchkaiAuth?: { run(action: string, value?: unknown): Promise<Reply> };

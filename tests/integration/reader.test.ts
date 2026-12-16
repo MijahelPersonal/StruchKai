@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createDatabase, requireLocalAdminUrl } from '@struchkai/database';
+import {
+  createDatabase,
+  requireLocalAdminUrl,
+  ProgressStore,
+  SyncConflict,
+} from '@struchkai/database';
 import { createRemoteProvider, normalizeMangaDex } from '@struchkai/providers';
 
 import { ExternalRepository } from '../../apps/api/src/modules/providers/external.repository.ts';
@@ -66,6 +71,7 @@ test(
       ]);
       const identity = {
         authenticate: async () => ({ userId: 'fixture' }),
+        selectedProfile: async () => ({ profileId }),
         profile: async () => ({ profileId }),
       } as unknown as IdentityService;
       const moduleUrl = new URL(
@@ -115,6 +121,48 @@ test(
       const rows = (await get()).rows;
       assert.equal(rows.length, 2);
       assert.deepEqual(rows.map((r) => r.page).sort(), [1, 4]);
+      const store = new ProgressStore(db.pool);
+      const canonical = (
+        await db.pool.query<{ chapter_id: string }>(
+          'SELECT chapter_id FROM provider_releases WHERE external_key=$1',
+          [chapterId],
+        )
+      ).rows[0].chapter_id;
+      const current = (
+        await db.pool.query<{ version: number }>(
+          'SELECT version FROM reading_progress WHERE profile_id=$1 AND delivery_id=$2',
+          [profileId, canonical],
+        )
+      ).rows[0].version;
+      const event = {
+        chapterId,
+        eventId: randomUUID(),
+        page: 2,
+        expectedVersion: current,
+      };
+      assert.equal(
+        (await store.saveReading(profileId, canonical, event)).version,
+        current + 1,
+      );
+      assert.equal(
+        (await store.saveReading(profileId, canonical, event)).replayed,
+        true,
+      );
+      await assert.rejects(
+        store.saveReading(profileId, canonical, { ...event, page: 3 }),
+        SyncConflict,
+      );
+      await assert.rejects(
+        store.saveReading(profileId, canonical, {
+          ...event,
+          eventId: randomUUID(),
+        }),
+        SyncConflict,
+      );
+      const exact = (await controller.history(req)).find(
+        (r) => r.chapterId === chapterId,
+      );
+      assert.equal(exact?.page, 2);
       await assert.rejects(controller.save(req, { chapterId, page: -1 }));
       await assert.rejects(
         controller.save(req, { chapterId, page: 1, profileId: 'forged' }),

@@ -12,16 +12,25 @@ try {
   });
   const main = await authenticatedDesktop(app);
   await app.evaluate(({ ipcMain }) => {
+    globalThis.progressVersion = 0;
+    globalThis.staleSaves = 0;
     globalThis.progressSnapshot = null;
     globalThis.progressEvents = 0;
     globalThis.savedPreferences = null;
     ipcMain.removeHandler('struchkai:auth');
     ipcMain.handle('struchkai:auth', async (_e, action, value) => {
       if (action === 'player-save') {
+        if (value.expectedVersion !== globalThis.progressVersion) {
+          globalThis.staleSaves++;
+          return { error: 'Version conflict', code: 'CONFLICT' };
+        }
         await new Promise((r) => setTimeout(r, 150));
-        globalThis.progressSnapshot = value;
+        globalThis.progressSnapshot = {
+          ...value,
+          version: ++globalThis.progressVersion,
+        };
         globalThis.progressEvents++;
-        return { data: { saved: true } };
+        return { data: { saved: true, version: globalThis.progressVersion } };
       }
       if (action === 'player-progress')
         return { data: globalThis.progressSnapshot };
@@ -159,6 +168,11 @@ try {
       .getByPlaceholder('UUID del episodio (requiere sesión)')
       .inputValue(),
     '',
+  );
+  assert.equal(
+    await app.evaluate(() => globalThis.staleSaves),
+    0,
+    'Serialized client saves must use the last server version',
   );
   console.info(
     'Progreso de ventana: asociación automática, guardado esperado al cerrar, restauración, preferencias y siguiente automático aprobados con repositorio IPC ficticio; PostgreSQL se prueba por separado.',

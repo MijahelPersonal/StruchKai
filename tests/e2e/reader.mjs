@@ -66,6 +66,8 @@ try {
     () => globalThis.document.querySelector('img')?.naturalWidth > 0,
   );
   assert.equal(await app.evaluate(() => globalThis.readerPage), 1);
+  await app.evaluate(() => globalThis.fixtureWindows.notifyProgress('reading'));
+  await main.getByText(/Página 2/).waitFor();
   const closed = page.waitForEvent('close');
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()

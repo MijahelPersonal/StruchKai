@@ -75,6 +75,7 @@ async function start() {
   const auth = registerAuth(window, rendererUrl, smoke, {
     trusted: (event) => windows.trusted(event),
     invalidate: () => windows.invalidate(),
+    progress: (kind) => windows.notifyProgress(kind),
     beforeLogout: () => windows.shutdown(),
   });
   let shuttingDown = false;

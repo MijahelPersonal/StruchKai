@@ -18,7 +18,7 @@ Rutas autenticadas: GET `/v1/playback/progress/{UUID}`, PUT `/v1/playback/progre
 
 La reproducción local MP4/H.264, HLS fMP4 sin cifrar y WebM se ha comprobado con vídeo original generado en Electron. Están implementados ventana independiente, progreso por perfil, historial, continuar viendo, vínculo de notificaciones con fichas, preferencias persistentes, siguiente archivo automático, subtítulos WebVTT y recuperación local. Los controles nativos de vídeo gestionan su ocultación durante la reproducción. No se añadieron dependencias en esta continuación.
 
-La Fase G sigue incompleta por la ausencia de un proveedor que conceda reproducción remota de anime. Quedan pendientes su integración y pruebas de URL remota caducada, renovación, desconexión de un stream y pistas alternativas de audio/calidad con una fuente autorizada. La estructura del lector está preparada; páginas, navegación y progreso de lectura corresponden al lector definitivo. Windows Hello físico continúa pendiente como prueba manual de identidad. No se iniciaron H/I ni instaladores/APK.
+La Fase G sigue incompleta por la ausencia de un proveedor que conceda reproducción remota de anime. Quedan pendientes su integración y pruebas de URL remota caducada, renovación, desconexión de un stream y pistas alternativas de audio/calidad con una fuente autorizada. El lector MangaDex ya tiene páginas, navegación y progreso central; véanse manga-reader.md y multiplatform-sync.md. Windows Hello físico continúa pendiente como prueba manual de identidad. No se iniciaron H/I ni instaladores/APK.
 
 ## Continuación: ventanas independientes · 15 de diciembre de 2026
 
@@ -30,7 +30,7 @@ Al cerrar el reproductor o cambiar su contexto, el proceso principal solicita gu
 
 Las fichas resuelven el slug del episodio mediante GET autenticado `/v1/playback/episodes/{slug}` y pasan el UUID canónico al reproductor. El primer archivo seleccionado queda vinculado a ese episodio; los archivos siguientes necesitan su propia asociación y no heredan el UUID del primero. El historial devuelve el título del anime y el número como número JSON. Inicio muestra las entradas incompletas como «Continuar viendo»; Historial mantiene todas las entradas recientes del perfil. Las notificaciones del bot abren la ficha mediante GET autenticado `/v1/playback/titles/{slug}`, usando el mapping persistido en lugar de buscar por parecido de títulos.
 
-El lector es una estructura de ventana, con título, capítulo, idioma y explicación de ausencia de páginas autorizadas. No se declara implementado un lector definitivo ni persistencia de lectura.
+Actualización posterior: el lector MangaDex se implementó en f6e343b y su progreso se centralizó/versionó con la migración 0006. La descripción inicial de estructura de ventana corresponde al primer incremento.
 
 ### Fuentes y comparación con MapleVault
 

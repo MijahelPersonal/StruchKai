@@ -1,3 +1,4 @@
+export * from './sync.js';
 export * from './external.js';
 export * from './automation.js';
 export * from './playback.js';
@@ -20,6 +21,7 @@ export const providerCapabilities = [
 ] as const;
 export type ProviderCapability = (typeof providerCapabilities)[number];
 export const errorCodes = [
+  'CONFLICT',
   'NOT_FOUND',
   'INVALID_PARAMETERS',
   'INVALID_PAGINATION',

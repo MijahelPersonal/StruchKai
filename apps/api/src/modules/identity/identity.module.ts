@@ -1,3 +1,4 @@
+import { ProfilesController } from './profiles.controller.js';
 import {
   Body,
   Controller,
@@ -82,7 +83,7 @@ class IdentityController {
   }
 }
 @Module({
-  controllers: [IdentityController],
+  controllers: [IdentityController, ProfilesController],
   providers: [IdentityService],
   exports: [IdentityService],
 })

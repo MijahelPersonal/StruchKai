@@ -36,7 +36,7 @@ class AutomationController {
   ) {}
   private async account(req: IncomingMessage) {
     const actor = await this.identity.authenticate(req);
-    const profile = await this.identity.profile(actor.userId);
+    const profile = await this.identity.selectedProfile(req, actor);
     if (!this.database.connection)
       throw new ApiFailure(503, 'INTERNAL_ERROR', 'PostgreSQL requerido');
     return {

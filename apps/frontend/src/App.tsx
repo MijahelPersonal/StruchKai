@@ -127,6 +127,29 @@ export function App() {
       live = false;
     };
   }, [status, profile?.profileId]);
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    return window.struchkaiWindows?.onProgressChanged?.((kind) => {
+      if (kind !== 'watch') return;
+      const epoch = generation.current;
+      void window.struchkaiAuth
+        ?.run('player-history')
+        .then((reply) => {
+          if (epoch === generation.current && Array.isArray(reply.data))
+            setHistory(
+              reply.data.filter(
+                (v): v is HistoryItem =>
+                  Boolean(v) &&
+                  typeof v === 'object' &&
+                  typeof v.episodeId === 'string' &&
+                  typeof v.title === 'string' &&
+                  typeof v.positionSeconds === 'number',
+              ),
+            );
+        })
+        .catch(() => undefined);
+    });
+  }, [status, profile?.profileId]);
   if (status === 'checking')
     return (
       <main>

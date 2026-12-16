@@ -1,6 +1,11 @@
+import { ProgressStore, SyncConflict } from '@struchkai/database';
 import { Controller, Get, Put, Param, Req, Body } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
-import { parseUuid, ContractError } from '@struchkai/contracts';
+import {
+  parseUuid,
+  parseReadingProgress,
+  ContractError,
+} from '@struchkai/contracts';
 import { createRemoteProvider } from '@struchkai/providers';
 import { IdentityService } from '../identity/identity.service.js';
 import { Database } from '../../database.module.js';
@@ -13,13 +18,9 @@ export class ReaderController {
     private readonly database: Database,
   ) {}
   private async profile(req: IncomingMessage) {
-    return (
-      await this.identity.profile(
-        (await this.identity.authenticate(req)).userId,
-      )
-    ).profileId;
+    return (await this.identity.selectedProfile(req)).profileId;
   }
-  private async canonical(id: string) {
+  async canonical(id: string) {
     const result = await this.database.connection!.pool.query(
       "SELECT r.chapter_id AS id FROM provider_releases r JOIN provider_mappings m ON m.id=r.mapping_id JOIN providers p ON p.id=m.provider_id WHERE p.slug='mangadex' AND r.external_key=$1 AND r.chapter_id IS NOT NULL LIMIT 1",
       [id],
@@ -35,7 +36,7 @@ export class ReaderController {
   @Get('history') async history(@Req() req: IncomingMessage) {
     const profile = await this.profile(req);
     const result = await this.database.connection!.pool.query(
-      `SELECT r.external_key AS "chapterId",a.title,e.number::float8 AS number,r.language,p.page FROM reading_progress p JOIN manga_chapters e ON e.id=p.delivery_id JOIN manga a ON a.id=e.manga_id JOIN LATERAL (SELECT r.external_key,r.language FROM provider_releases r JOIN provider_mappings m ON m.id=r.mapping_id JOIN providers s ON s.id=m.provider_id WHERE r.chapter_id=e.id AND s.slug='mangadex' AND s.enabled ORDER BY r.fetched_at DESC LIMIT 1) r ON true WHERE p.profile_id=$1 ORDER BY p.created_at DESC,p.delivery_id LIMIT 50`,
+      `SELECT r.external_key AS "chapterId",a.title,e.number::float8 AS number,r.language,p.page,p.version,p.updated_at AS "updatedAt" FROM reading_progress p JOIN manga_chapters e ON e.id=p.delivery_id JOIN manga a ON a.id=e.manga_id JOIN LATERAL (SELECT r.external_key,r.language FROM provider_releases r JOIN provider_mappings m ON m.id=r.mapping_id JOIN providers s ON s.id=m.provider_id WHERE r.chapter_id=e.id AND s.slug='mangadex' AND s.enabled AND (p.external_chapter_id IS NULL OR r.external_key=p.external_chapter_id::text) ORDER BY r.fetched_at DESC LIMIT 1) r ON true WHERE p.profile_id=$1 ORDER BY p.updated_at DESC,p.delivery_id LIMIT 50`,
       [profile],
     );
     return result.rows;
@@ -50,7 +51,7 @@ export class ReaderController {
     try {
       const chapter = await this.reader.chapter(id);
       const progress = await this.database.connection!.pool.query(
-        'SELECT page FROM reading_progress WHERE profile_id=$1 AND delivery_id=$2',
+        'SELECT page,version FROM reading_progress WHERE profile_id=$1 AND delivery_id=$2',
         [profile, canonical],
       );
       return {
@@ -60,6 +61,7 @@ export class ReaderController {
         language: chapter.language,
         externalUrl: chapter.externalUrl,
         page: progress.rows[0]?.page ?? 0,
+        version: progress.rows[0]?.version ?? 0,
       };
     } catch {
       throw new ApiFailure(
@@ -100,23 +102,22 @@ export class ReaderController {
     @Req() req: IncomingMessage,
     @Body() body: unknown,
   ) {
-    const profile = await this.profile(req);
-    if (!body || typeof body !== 'object' || Array.isArray(body))
-      throw new ContractError('INVALID_PARAMETERS', 'Progreso inválido');
-    const v = body as Record<string, unknown>,
-      id = parseUuid(v.chapterId);
-    if (
-      Object.keys(v).some((k) => !['chapterId', 'page'].includes(k)) ||
-      !Number.isInteger(v.page) ||
-      Number(v.page) < 0 ||
-      Number(v.page) > 499
-    )
-      throw new ContractError('INVALID_PARAMETERS', 'Página inválida');
-    const canonical = await this.canonical(id);
-    await this.database.connection!.pool.query(
-      'INSERT INTO reading_progress(profile_id,delivery_id,page) VALUES($1,$2,$3) ON CONFLICT(profile_id,delivery_id) DO UPDATE SET page=excluded.page',
-      [profile, canonical, v.page],
-    );
-    return { saved: true };
+    const profile = await this.profile(req),
+      value = parseReadingProgress(body),
+      canonical = await this.canonical(value.chapterId);
+    try {
+      const receipt = await new ProgressStore(
+        this.database.connection!.pool,
+      ).saveReading(profile, canonical, value);
+      return value.expectedVersion === undefined ? { saved: true } : receipt;
+    } catch (error) {
+      if (error instanceof SyncConflict)
+        throw new ApiFailure(
+          409,
+          'CONFLICT',
+          'La lectura cambió en otro dispositivo o el evento fue reutilizado. Consulta el progreso antes de guardar.',
+        );
+      throw error;
+    }
   }
 }

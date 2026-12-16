@@ -43,6 +43,13 @@
       "when": 1797330100000,
       "tag": "0005_playback",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797370200000,
+      "tag": "0006_sync",
+      "breakpoints": true
     }
   ]
 }

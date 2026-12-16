@@ -28,6 +28,8 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     subtitleLanguage: null,
     autoplayNext: false,
   });
+  const preferencesVersion = useRef<number | undefined>(undefined);
+  const [syncRevision, setSyncRevision] = useState(0);
   const autoplayPending = useRef(false);
   const choiceGeneration = useRef(0);
   useEffect(() => {
@@ -35,6 +37,7 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     void window.struchkaiAuth
       ?.run('player-preferences')
       .then((reply) => {
+        if (live) preferencesVersion.current = reply.version;
         if (live && reply.data && !Array.isArray(reply.data)) {
           const p = parsePlayerPreferences(reply.data);
           setPreferences(p);
@@ -50,7 +53,7 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [syncRevision]);
   useEffect(() => {
     if (video.current) {
       video.current.volume = preferences.volume;
@@ -67,6 +70,7 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
   useEffect(
     () =>
       window.struchkaiWindows?.onClosing(async () => {
+        video.current?.pause();
         await saveRef.current();
         engine.current?.destroy();
         cleanup.current();
@@ -84,23 +88,55 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     const v = video.current;
     if (!v || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(episodeId))
       return;
-    let stopped = false;
-    const save = async () => {
-      if (!v.duration || !Number.isFinite(v.duration)) return;
-      await window.struchkaiAuth
-        ?.run('player-save', {
-          episodeId,
-          eventId: crypto.randomUUID(),
-          positionSeconds: Math.min(v.currentTime, v.duration),
-          durationSeconds: v.duration,
-          completed: v.ended || v.currentTime / v.duration >= 0.95,
-        })
-        .then((reply) => {
-          if (reply.error && !stopped) setMessage(reply.error);
+    let stopped = false,
+      ready = false,
+      version: number | undefined;
+    let queue = Promise.resolve();
+    let queuedKey: string | undefined;
+    const save = (): Promise<void> => {
+      if (!ready || !v.duration || !Number.isFinite(v.duration))
+        return Promise.resolve();
+      const snapshot = {
+        episodeId,
+        eventId: crypto.randomUUID(),
+        positionSeconds: Math.min(v.currentTime, v.duration),
+        durationSeconds: v.duration,
+        completed: v.ended || v.currentTime / v.duration >= 0.95,
+      };
+      const key = JSON.stringify([
+        snapshot.episodeId,
+        snapshot.positionSeconds,
+        snapshot.durationSeconds,
+        snapshot.completed,
+      ]);
+      if (key === queuedKey) return queue;
+      queuedKey = key;
+      queue = queue
+        .catch(() => {})
+        .then(async () => {
+          if (!ready) return;
+          const reply = await window.struchkaiAuth?.run('player-save', {
+            ...snapshot,
+            ...(version === undefined ? {} : { expectedVersion: version }),
+          });
+          if (reply?.error) {
+            if (reply.code === 'CONFLICT') ready = false;
+            if (!stopped) setMessage(reply.error);
+          } else if (
+            reply?.data &&
+            typeof reply.data === 'object' &&
+            'version' in reply.data &&
+            typeof reply.data.version === 'number'
+          )
+            version = reply.data.version;
         })
         .catch(() => {
-          if (!stopped) setMessage('No se pudo guardar el progreso');
+          if (!stopped)
+            setMessage(
+              'No se pudo guardar el progreso. Vuelve a cargar el estado central si el problema continúa.',
+            );
         });
+      return queue;
     };
     saveRef.current = save;
     let resume: number | undefined;
@@ -114,11 +150,16 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     void window.struchkaiAuth
       ?.run('player-progress', episodeId)
       .then((reply) => {
-        if (!stopped && reply.data) {
+        if (stopped || reply.error) return;
+        ready = true;
+        if (reply.data === null) version = 0;
+        if (reply.data) {
           const p = reply.data as {
+            version?: number;
             positionSeconds: number;
             completed: boolean;
           };
+          version = p.version;
           if (!p.completed) {
             resume = p.positionSeconds;
             if (v.readyState >= 1) restore();
@@ -140,7 +181,7 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
       v.removeEventListener('pause', save);
       v.removeEventListener('ended', save);
     };
-  }, [episodeId, active]);
+  }, [episodeId, active, syncRevision]);
   useEffect(() => {
     if (!video.current) return;
     const instance = new MediaEngine(
@@ -166,6 +207,7 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
   }, [active]);
   async function choose(files: File[]) {
     const generation = ++choiceGeneration.current;
+    video.current?.pause();
     await saveRef.current();
     if (generation !== choiceGeneration.current) return;
     autoplayPending.current = false;
@@ -210,6 +252,12 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
   return (
     <section aria-label="Reproductor">
       <h2>Reproductor StruchKai</h2>
+      <button
+        disabled={!episodeId}
+        onClick={() => setSyncRevision((v) => v + 1)}
+      >
+        Releer progreso central
+      </button>
       <p>
         Fuente: archivos locales autorizados por el usuario. Las fuentes del
         catálogo solo ofrecen metadatos; no hay reproducción remota autorizada.
@@ -469,15 +517,25 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
             ?.run('player-set-preferences', {
               ...preferences,
               autoplayNext: auto,
+              ...(preferencesVersion.current === undefined
+                ? {}
+                : { expectedVersion: preferencesVersion.current }),
             })
-            .then((reply) =>
+            .then((reply) => {
+              if (
+                reply.data &&
+                typeof reply.data === 'object' &&
+                'version' in reply.data &&
+                typeof reply.data.version === 'number'
+              )
+                preferencesVersion.current = reply.data.version;
               setMessage(
                 reply.error ??
                   (reply.data
                     ? 'Preferencias guardadas para este perfil'
                     : 'Inicia sesión para guardar preferencias'),
-              ),
-            )
+              );
+            })
             .catch(() => setMessage('No se pudieron guardar preferencias'))
         }
       >

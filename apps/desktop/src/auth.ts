@@ -5,6 +5,7 @@ import { readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 const redirect = 'http://127.0.0.1:43821/oidc/callback';
 const clientId = 'struchkai-desktop';
+class SyncConflictError extends Error {}
 type Action =
   | 'reader-history'
   | 'reader-external'
@@ -44,6 +45,7 @@ export function registerAuth(
   lifecycle?: {
     trusted(event: Electron.IpcMainInvokeEvent): boolean;
     invalidate(): void;
+    progress(kind: 'watch' | 'reading'): void;
     beforeLogout(): Promise<void>;
   },
 ) {
@@ -236,6 +238,10 @@ export function registerAuth(
       lifecycle?.invalidate();
       throw new Error('Verifica tu correo o revisa los permisos de la cuenta');
     }
+    if (response.status === 409)
+      throw new SyncConflictError(
+        'El estado cambió en otro dispositivo. Vuelve a cargar el progreso antes de guardar.',
+      );
     if (!response.ok) throw new Error('No se pudo completar la operación');
     return response.status === 204
       ? true
@@ -350,8 +356,11 @@ export function registerAuth(
               ),
             };
           }
-          case 'reader-save':
-            return { data: await call('reader/progress', 'PUT', value) };
+          case 'reader-save': {
+            const data = await call('reader/progress', 'PUT', value);
+            if (data) lifecycle?.progress('reading');
+            return { data };
+          }
           case 'player-resolve':
           case 'player-title':
             if (
@@ -367,12 +376,40 @@ export function registerAuth(
                   : 'playback/titles/') + value,
               ),
             };
-          case 'player-save':
-            return { data: await call('playback/progress', 'PUT', value) };
-          case 'player-preferences':
-            return { data: await call('playback/preferences') };
-          case 'player-set-preferences':
+          case 'player-save': {
+            const data = await call('playback/progress', 'PUT', value);
+            if (data) lifecycle?.progress('watch');
+            return { data };
+          }
+          case 'player-preferences': {
+            const snapshot = (await call('sync/preferences')) as {
+              value: unknown;
+              version: number;
+            } | null;
+            return {
+              data: snapshot?.value ?? null,
+              version: snapshot?.version,
+            };
+          }
+          case 'player-set-preferences': {
+            if (
+              value &&
+              typeof value === 'object' &&
+              'expectedVersion' in value
+            ) {
+              const { expectedVersion, ...preferences } = value as Record<
+                string,
+                unknown
+              >;
+              return {
+                data: await call('sync/preferences', 'PUT', {
+                  expectedVersion,
+                  value: preferences,
+                }),
+              };
+            }
             return { data: await call('playback/preferences', 'PUT', value) };
+          }
           case 'player-history':
             return { data: await call('playback/history') };
           case 'player-progress':
@@ -490,7 +527,9 @@ export function registerAuth(
           }
         }
         return { error: 'Operación desconocida' };
-      } catch {
+      } catch (error) {
+        if (error instanceof SyncConflictError)
+          return { error: error.message, code: 'CONFLICT' };
         if (action === 'account') lifecycle?.invalidate();
         return {
           error:

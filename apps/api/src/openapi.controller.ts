@@ -1,3 +1,4 @@
+import { syncPaths } from './modules/playback/sync.openapi.js';
 import { playbackPaths } from './modules/playback/playback.openapi.js';
 import { Controller, Get } from '@nestjs/common';
 import { automationPaths } from './modules/automation/automation.openapi.js';
@@ -335,6 +336,7 @@ export class OpenApiController {
         ...externalOpenApi.paths,
         ...automationPaths,
         ...playbackPaths,
+        ...syncPaths,
       },
       components: {
         ...document.components,

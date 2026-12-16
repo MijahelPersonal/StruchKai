@@ -10,6 +10,13 @@ export function ContinueReading() {
   const [items, setItems] = useState<Item[]>([]),
     [message, setMessage] = useState(''),
     [revision, setRevision] = useState(0);
+  useEffect(
+    () =>
+      window.struchkaiWindows?.onProgressChanged?.((kind) => {
+        if (kind === 'reading') setRevision((v) => v + 1);
+      }),
+    [],
+  );
   useEffect(() => {
     let active = true;
     void window.struchkaiAuth

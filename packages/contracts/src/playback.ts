@@ -1,3 +1,4 @@
+import { parseVersion } from './sync.js';
 import { ContractError, parseUuid } from './index.js';
 export interface PlaybackProgress {
   episodeId: string;
@@ -42,6 +43,7 @@ export function parseProgress(input: unknown) {
           'positionSeconds',
           'durationSeconds',
           'completed',
+          'expectedVersion',
         ].includes(k),
     )
   )
@@ -72,6 +74,9 @@ export function parseProgress(input: unknown) {
     positionSeconds: Math.floor(position),
     durationSeconds: duration,
     completed,
+    ...(value.expectedVersion === undefined
+      ? {}
+      : { expectedVersion: parseVersion(value.expectedVersion) }),
   };
 }
 export function parsePlayerPreferences(input: unknown): PlayerPreferences {

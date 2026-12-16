@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MediaWindowRequest } from '@struchkai/contracts';
 type Chapter = {
   chapterId: string;
+  version?: number;
   pageCount: number;
   page: number;
   credits: string[];
@@ -14,6 +15,10 @@ export function Reader({ context }: { context: MediaWindowRequest }) {
     [image, setImage] = useState(''),
     [message, setMessage] = useState(''),
     [revision, setRevision] = useState(0);
+  const loadGeneration = useRef(0);
+  const versionRef = useRef<number | undefined>(undefined),
+    canSave = useRef(true),
+    queue = useRef(Promise.resolve());
   const [imageKey, setImageKey] = useState('');
   const saveRef = useRef<() => Promise<void>>(async () => {});
   useEffect(
@@ -22,6 +27,7 @@ export function Reader({ context }: { context: MediaWindowRequest }) {
   );
   useEffect(() => {
     let live = true;
+    loadGeneration.current++;
     setChapter(null);
     setImage('');
     if (!context.chapterId) {
@@ -38,6 +44,8 @@ export function Reader({ context }: { context: MediaWindowRequest }) {
           return;
         }
         const c = reply.data as Chapter;
+        versionRef.current = c.version;
+        canSave.current = true;
         setChapter(c);
         setPage(Math.min(c.page, Math.max(0, c.pageCount - 1)));
         setMessage(
@@ -85,18 +93,47 @@ export function Reader({ context }: { context: MediaWindowRequest }) {
     };
   }, [chapter, page, revision]);
   useEffect(() => {
-    const save = async () => {
+    const save = (): Promise<void> => {
       if (
-        chapter?.pageCount &&
-        image &&
-        imageKey === chapter.chapterId + ':' + page
+        !chapter?.pageCount ||
+        !image ||
+        imageKey !== chapter.chapterId + ':' + page
       )
-        await window.struchkaiAuth
-          ?.run('reader-save', { chapterId: chapter.chapterId, page })
-          .then((reply) => {
-            if (reply.error) setMessage(reply.error);
-          })
-          .catch(() => setMessage('No se pudo guardar el progreso de lectura'));
+        return Promise.resolve();
+      const generation = loadGeneration.current;
+      const value = {
+        chapterId: chapter.chapterId,
+        page,
+        eventId: crypto.randomUUID(),
+      };
+      queue.current = queue.current
+        .catch(() => {})
+        .then(async () => {
+          if (!canSave.current || generation !== loadGeneration.current) return;
+          const reply = await window.struchkaiAuth?.run('reader-save', {
+            ...value,
+            ...(versionRef.current === undefined
+              ? {}
+              : { expectedVersion: versionRef.current }),
+          });
+          if (generation !== loadGeneration.current) return;
+          if (reply?.error) {
+            if (reply.code === 'CONFLICT') canSave.current = false;
+            setMessage(reply.error);
+          } else if (
+            reply?.data &&
+            typeof reply.data === 'object' &&
+            'version' in reply.data &&
+            typeof reply.data.version === 'number'
+          )
+            versionRef.current = reply.data.version;
+        })
+        .catch(() =>
+          setMessage(
+            'No se pudo guardar el progreso de lectura. Reintenta para consultar el estado central.',
+          ),
+        );
+      return queue.current;
     };
     saveRef.current = save;
     void save();

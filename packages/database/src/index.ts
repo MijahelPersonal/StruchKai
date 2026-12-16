@@ -41,3 +41,5 @@ export { ExternalRepository } from './external-repository.js';
 export * from './provider-budget.js';
 export * from './episode-bot.js';
 export * from './subscriptions.js';
+
+export * from './progress-store.js';

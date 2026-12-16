@@ -298,6 +298,94 @@ test(
       specification.components.securitySchemes.bearerAuth.scheme,
       'bearer',
     );
+    // Two clients use the same version; exactly one write wins, and retries are idempotent.
+    const snapshot = await (
+      await call('sync/watch/' + episode.episodeId, a)
+    ).json();
+    const deviceA = {
+      ...progress,
+      eventId: randomUUID(),
+      positionSeconds: 30,
+      expectedVersion: snapshot.version,
+    };
+    const deviceB = {
+      ...progress,
+      eventId: randomUUID(),
+      positionSeconds: 35,
+      expectedVersion: snapshot.version,
+    };
+    const simultaneous = await Promise.all([
+      call('sync/watch', a, 'PUT', deviceA),
+      call('sync/watch', a, 'PUT', deviceB),
+    ]);
+    assert.deepEqual(simultaneous.map((r) => r.status).sort(), [200, 409]);
+    const winner = simultaneous[0].status === 200 ? deviceA : deviceB;
+    assert.equal(
+      (await (await call('sync/watch', a, 'PUT', winner)).json()).replayed,
+      true,
+    );
+    assert.equal(
+      (await call('sync/watch', a, 'PUT', { ...winner, positionSeconds: 40 }))
+        .status,
+      409,
+    );
+    assert.equal(
+      (await (await call('sync/watch/' + episode.episodeId, a)).json()).version,
+      snapshot.version + 1,
+    );
+    assert.equal(
+      (await call('sync/watch', a, 'PUT', progress)).status,
+      400,
+      'New clients must send a version',
+    );
+    const prefSnapshot = await (await call('sync/preferences', a)).json();
+    assert.equal(
+      (
+        await call('sync/preferences', a, 'PUT', {
+          expectedVersion: prefSnapshot.version,
+          value: preferences,
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call('sync/preferences', a, 'PUT', {
+          expectedVersion: prefSnapshot.version,
+          value: preferences,
+        })
+      ).status,
+      409,
+    );
+    const profiles = await (await call('profiles', a)).json();
+    assert.ok(profiles.length >= 1);
+    const created = await call('profiles', a, 'POST', {
+      displayName: 'Segundo perfil',
+    });
+    assert.equal(created.status, 201);
+    const extra = await created.json();
+    const selected = (token: string, id: string) =>
+      fetch(base + '/v1/sync/watch/' + episode.episodeId, {
+        headers: {
+          authorization: 'Bearer ' + token,
+          'X-StruchKai-Profile': id,
+        },
+      });
+    assert.equal((await (await selected(a, extra.id)).json()).value, null);
+    assert.equal(
+      (await selected(b, extra.id)).status,
+      403,
+      'Other accounts cannot select this profile',
+    );
+    assert.equal(
+      (
+        await call('profiles', a, 'POST', {
+          displayName: 'Inválido',
+          role: 'admin',
+        })
+      ).status,
+      400,
+    );
     const sessions = (await (
       await call('account/sessions', a)
     ).json()) as Array<{ id: string; current: boolean }>;

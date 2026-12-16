@@ -16,6 +16,9 @@ declare global {
         input: MediaWindowRequest,
       ): Promise<{ data?: unknown; error?: string }>;
       context(): Promise<{ data?: unknown; error?: string }>;
+      onProgressChanged?(
+        callback: (kind: 'watch' | 'reading') => void,
+      ): () => void;
       onClosing(flush: () => Promise<void>): () => void;
     };
   }
