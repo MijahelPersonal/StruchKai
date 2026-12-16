@@ -62,6 +62,7 @@ test(
         STRUCHKAI_OIDC_ISSUER: issuer,
         STRUCHKAI_OIDC_AUDIENCE: 'struchkai-api',
         STRUCHKAI_OIDC_CLIENT_ID: 'struchkai-desktop',
+        STRUCHKAI_OIDC_CLIENT_IDS: 'struchkai-desktop,struchkai-android',
       },
       stdio: ['ignore', 'pipe', 'inherit'],
     });
@@ -167,6 +168,23 @@ test(
     assert.equal(
       (await call('account', await token('alex', 's', false))).status,
       403,
+    );
+    assert.equal(
+      (
+        await call(
+          'account',
+          await token(
+            'alex',
+            'android-session',
+            true,
+            'struchkai-api',
+            issuer,
+            '5m',
+            'struchkai-android',
+          ),
+        )
+      ).status,
+      200,
     );
     const result = await call('account', a);
     assert.equal(result.status, 200);
@@ -386,6 +404,94 @@ test(
       ).status,
       400,
     );
+    assert.equal(result.headers.get('cache-control'), 'no-store');
+    assert.equal((await fetch(base + '/health/ready')).status, 200);
+    assert.equal((await call('admin/providers', b)).status, 403);
+    assert.equal((await call('admin/operations', b)).status, 403);
+    const owner = createDatabase(url);
+    try {
+      await owner.pool.query(
+        "INSERT INTO user_roles(user_id,role_id) SELECT u.id,r.id FROM users u CROSS JOIN roles r WHERE u.issuer=$1 AND u.subject='alex' AND r.code='admin' ON CONFLICT DO NOTHING",
+        [issuer],
+      );
+      const controls = await (await call('admin/providers', a)).json();
+      const source = controls.find((v: { id: string }) => v.id === 'mangadex');
+      assert.ok(source?.enabled);
+      const update = { enabled: false, expectedVersion: source.controlVersion };
+      assert.equal(
+        (await call('admin/providers/mangadex', b, 'PATCH', update)).status,
+        403,
+      );
+      assert.equal(
+        (await call('admin/providers/mangadex', a, 'PATCH', update)).status,
+        200,
+      );
+      assert.equal(
+        (await call('admin/providers/mangadex', a, 'PATCH', update)).status,
+        409,
+      );
+      const state = await (
+        await call('external/providers/mangadex/availability')
+      ).json();
+      assert.equal(state.enabled, false);
+      assert.equal((await call('providers/mangadex')).status, 403);
+      assert.equal(
+        (await (await call('providers')).json()).find(
+          (v: { id: string }) => v.id === 'mangadex',
+        ).status,
+        'unavailable',
+      );
+      // Guard must run before any provider network request or cached chapter/page delivery.
+      assert.equal(
+        (await call('external/mangadex/manga/search?q=sample')).status,
+        403,
+      );
+      assert.equal((await call('admin/operations', a)).status, 200);
+      const { ExternalRepository, reserveProviderRequest } =
+        await import('@struchkai/database');
+      const { createRemoteProvider } = await import('@struchkai/providers');
+      await new ExternalRepository(owner).provider(
+        createRemoteProvider('mangadex'),
+      );
+      assert.equal(
+        (
+          await owner.pool.query(
+            "SELECT enabled FROM providers WHERE slug='mangadex'",
+          )
+        ).rows[0].enabled,
+        false,
+        'Metadata refresh cannot reenable a disabled source',
+      );
+      await assert.rejects(reserveProviderRequest(owner, 'mangadex', 400, 100));
+      assert.equal(
+        (
+          await call('admin/providers/mangadex', a, 'PATCH', {
+            enabled: true,
+            expectedVersion: source.controlVersion + 1,
+          })
+        ).status,
+        200,
+      );
+      const blocked = controls.find((v: { id: string }) => v.id === 'anilist');
+      assert.equal(
+        (
+          await call('admin/providers/anilist', a, 'PATCH', {
+            enabled: true,
+            expectedVersion: blocked.controlVersion,
+          })
+        ).status,
+        403,
+      );
+    } finally {
+      await owner.pool.query(
+        "UPDATE providers SET operator_disabled=false,enabled=true WHERE slug='mangadex'",
+      );
+      await owner.pool.query(
+        "DELETE FROM user_roles WHERE user_id IN(SELECT id FROM users WHERE issuer=$1 AND subject='alex')",
+        [issuer],
+      );
+      await owner.pool.end();
+    }
     const sessions = (await (
       await call('account/sessions', a)
     ).json()) as Array<{ id: string; current: boolean }>;

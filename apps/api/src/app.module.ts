@@ -27,6 +27,10 @@ class HealthController {
     }
     return { status: 'ok' };
   }
+  @Get('health/ready') async ready() {
+    await this.databaseHealth();
+    return { status: 'ok', schema: '0007', database: 'available' };
+  }
   @Get('health')
   health() {
     return { status: 'ok' };

@@ -21,8 +21,25 @@ export class Database implements OnApplicationShutdown {
     return this.connection.db;
   }
   async check() {
-    if (this.connection)
+    if (this.connection) {
       await this.db.execute(sql`select 1 from library_entries limit 0`);
+      await this.db.execute(sql`select version from watch_progress limit 0`);
+      await this.db.execute(
+        sql`select preferences_version from user_profiles limit 0`,
+      );
+      await this.db.execute(
+        sql`select result_version,payload_hash from watch_history limit 0`,
+      );
+      await this.db.execute(
+        sql`select result_version,payload_hash from reading_history limit 0`,
+      );
+      await this.db.execute(
+        sql`select version,external_chapter_id,updated_at from reading_progress limit 0`,
+      );
+      await this.db.execute(
+        sql`select operator_disabled,control_version from providers limit 0`,
+      );
+    }
   }
   async onApplicationShutdown() {
     await this.connection?.pool.end();

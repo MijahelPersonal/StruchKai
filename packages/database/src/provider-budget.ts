@@ -11,6 +11,12 @@ export async function reserveProviderRequest(
   const client = await connection.pool.connect();
   try {
     await client.query('BEGIN');
+    const policy = await client.query<{ enabled: boolean }>(
+      'SELECT enabled FROM providers WHERE slug=$1',
+      [slug],
+    );
+    if (policy.rows[0] && !policy.rows[0].enabled)
+      throw new ProviderError('policy');
     await client.query(
       'INSERT INTO provider_budgets(slug) VALUES($1) ON CONFLICT DO NOTHING',
       [slug],

@@ -10,7 +10,7 @@ export class ExternalController {
   @Get('providers/:provider/availability') availability(
     @Param('provider') provider: unknown,
   ) {
-    return this.service.availability(provider);
+    return this.service.runtimeAvailability(provider);
   }
   @Get(':provider/:kind/search') search(
     @Param('provider') provider: unknown,

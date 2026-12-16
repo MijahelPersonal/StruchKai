@@ -37,9 +37,35 @@ export class ExternalService {
   readonly repository: ExternalRepository;
   constructor(
     private readonly registry: ProviderRegistry,
-    database: Database,
+    private readonly database: Database,
   ) {
     this.repository = new ExternalRepository(database.connection);
+  }
+  private async runtimeDisabled(id: string) {
+    if (!this.database.connection) return false;
+    const result = await this.database.connection.pool.query<{
+      operator_disabled: boolean;
+    }>('SELECT operator_disabled FROM providers WHERE slug=$1', [id]);
+    return result.rows[0]?.operator_disabled ?? false;
+  }
+  private async assertEnabled(id: string) {
+    if (await this.runtimeDisabled(id))
+      throw new ApiFailure(
+        403,
+        'OPERATION_NOT_ALLOWED',
+        'Proveedor deshabilitado por administración',
+      );
+  }
+  async runtimeAvailability(id: unknown) {
+    const state = this.availability(id);
+    if (await this.runtimeDisabled(parseId(id)))
+      return {
+        ...state,
+        enabled: false,
+        state: 'disabled',
+        reason: 'Proveedor deshabilitado por administración',
+      };
+    return state;
   }
   private adapter(id: unknown): RemoteAdapter {
     const adapter = this.registry.find(parseId(id)) as
@@ -58,6 +84,7 @@ export class ExternalService {
     adapter: RemoteAdapter,
     operation: () => Promise<T>,
   ): Promise<T> {
+    await this.assertEnabled(adapter.descriptor.id);
     await this.repository.provider(adapter);
     try {
       const result = await operation();
@@ -120,8 +147,8 @@ export class ExternalService {
       reason: adapter.settings.reason ?? null,
     };
   }
-  listProviders() {
-    return this.registry.list().flatMap((descriptor) => {
+  async listProviders() {
+    const values = this.registry.list().flatMap((descriptor) => {
       const adapter = this.registry.find(descriptor.id) as RemoteAdapter;
       return adapter.settings
         ? [
@@ -133,6 +160,20 @@ export class ExternalService {
           ]
         : [];
     });
+    return Promise.all(
+      values.map(async (item) => {
+        const availability = await this.runtimeAvailability(item.id);
+        return {
+          ...item,
+          settings: {
+            ...item.settings,
+            enabled: availability.enabled,
+            reason: availability.reason ?? undefined,
+          },
+          availability,
+        };
+      }),
+    );
   }
   async genres(provider: unknown, kind: unknown) {
     const adapter = this.adapter(provider),
@@ -181,6 +222,7 @@ export class ExternalService {
         'INVALID_PARAMETERS',
         'Tipo no admitido por la fuente',
       );
+    await this.assertEnabled(adapter.descriptor.id);
     const cached = await this.repository.cached(
       adapter.descriptor.id,
       kind,
@@ -229,6 +271,7 @@ export class ExternalService {
   ): Promise<ExternalPage<ExternalRelease>> {
     const query = parseExternalQuery(params, kindValue),
       adapter = this.adapter(provider);
+    await this.assertEnabled(adapter.descriptor.id);
     if (
       query.q ||
       query.genre ||
@@ -304,6 +347,7 @@ export class ExternalService {
     }
   }
   async cover(provider: unknown, kind: unknown, id: unknown) {
+    await this.assertEnabled(parseId(provider));
     const adapter = this.adapter(provider),
       mediaKind = parseMediaKind(kind),
       externalId = parseExternalId(adapter.descriptor.id, id);
@@ -356,7 +400,11 @@ export class ExternalService {
       this.coverPending.delete(title.coverUrl);
     }
   }
-  playback(provider: unknown, episodeId: unknown): PlaybackOffer {
+  async playback(
+    provider: unknown,
+    episodeId: unknown,
+  ): Promise<PlaybackOffer> {
+    await this.assertEnabled(parseId(provider));
     const adapter = this.adapter(provider);
     return {
       provider: adapter.descriptor.id,

@@ -78,14 +78,36 @@ function fixtureRegistry(database: Database) {
 }
 @Controller('v1/providers')
 class ProvidersController {
-  constructor(private readonly registry: ProviderRegistry) {}
-  @Get() list() {
-    return this.registry.list();
+  constructor(
+    private readonly registry: ProviderRegistry,
+    private readonly external: ExternalService,
+  ) {}
+  @Get() async list() {
+    return Promise.all(
+      this.registry.list().map(async (descriptor) => {
+        const adapter = this.registry.find(descriptor.id)!;
+        if (!adapter.settings) return descriptor;
+        const state = await this.external.runtimeAvailability(descriptor.id);
+        return {
+          ...descriptor,
+          status: state.enabled ? descriptor.status : 'unavailable',
+        };
+      }),
+    );
   }
-  @Get(':id') detail(@Param('id') id: unknown) {
+  @Get(':id') async detail(@Param('id') id: unknown) {
     const adapter = this.registry.find(parseId(id));
     if (!adapter)
       throw new ApiFailure(404, 'NOT_FOUND', 'Proveedor no encontrado');
+    if (
+      adapter.settings &&
+      !(await this.external.runtimeAvailability(adapter.descriptor.id)).enabled
+    )
+      throw new ApiFailure(
+        403,
+        'OPERATION_NOT_ALLOWED',
+        'Proveedor deshabilitado',
+      );
     if (adapter.descriptor.status === 'unavailable')
       throw new ApiFailure(
         503,
@@ -105,6 +127,6 @@ class ProvidersController {
     },
     ExternalService,
   ],
-  exports: [ExternalService],
+  exports: [ExternalService, ProviderRegistry],
 })
 export class ProvidersModule {}

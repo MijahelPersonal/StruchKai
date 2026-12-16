@@ -50,6 +50,13 @@
       "when": 1797370200000,
       "tag": "0006_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797370300000,
+      "tag": "0007_provider_controls",
+      "breakpoints": true
     }
   ]
 }

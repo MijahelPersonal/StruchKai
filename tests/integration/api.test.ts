@@ -45,6 +45,11 @@ test(
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { status: 'ok' });
     const base = line.slice('API local en '.length);
+    assert.equal(
+      (await fetch(base + '/health/ready')).status,
+      503,
+      'Memory fixtures do not claim database readiness',
+    );
     const call = (path: string, init?: RequestInit) =>
       fetch(base + path, { ...init, signal: AbortSignal.timeout(3000) });
     const checkError = async (

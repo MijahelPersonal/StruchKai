@@ -23,7 +23,7 @@ export class ExternalRepository {
     const descriptor = { ...adapter.descriptor, settings: adapter.settings };
     await this.connection.db.transaction(async (tx) => {
       const result = await tx.execute<{ id: string }>(
-        sql`INSERT INTO providers(slug,name,version,enabled,descriptor,checked_at,last_error) VALUES(${adapter.descriptor.id},${adapter.descriptor.name},${adapter.descriptor.version},${adapter.settings?.enabled ?? false},${JSON.stringify(descriptor)}::jsonb,now(),${error}) ON CONFLICT(slug) DO UPDATE SET name=excluded.name,version=excluded.version,enabled=excluded.enabled,descriptor=excluded.descriptor,checked_at=now(),last_error=excluded.last_error RETURNING id`,
+        sql`INSERT INTO providers(slug,name,version,enabled,descriptor,checked_at,last_error) VALUES(${adapter.descriptor.id},${adapter.descriptor.name},${adapter.descriptor.version},${adapter.settings?.enabled ?? false},${JSON.stringify(descriptor)}::jsonb,now(),${error}) ON CONFLICT(slug) DO UPDATE SET name=excluded.name,version=excluded.version,enabled=excluded.enabled AND NOT providers.operator_disabled,descriptor=excluded.descriptor,checked_at=now(),last_error=excluded.last_error RETURNING id`,
       );
       const id = result.rows[0].id;
       for (const capability of adapter.descriptor.capabilities)

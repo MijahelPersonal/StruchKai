@@ -1,4 +1,8 @@
-import { ProgressStore, SyncConflict } from '@struchkai/database';
+import {
+  ProgressStore,
+  SyncConflict,
+  coordinatedWire,
+} from '@struchkai/database';
 import { Controller, Get, Put, Param, Req, Body } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
 import {
@@ -6,17 +10,36 @@ import {
   parseReadingProgress,
   ContractError,
 } from '@struchkai/contracts';
-import { createRemoteProvider } from '@struchkai/providers';
+import { createRemoteProvider, type ChapterReader } from '@struchkai/providers';
 import { IdentityService } from '../identity/identity.service.js';
 import { Database } from '../../database.module.js';
 import { ApiFailure } from '../../http.js';
 @Controller('v1/reader')
 export class ReaderController {
-  private readonly reader = createRemoteProvider('mangadex').manga!.reader!;
+  private readonly reader: ChapterReader;
   constructor(
     private readonly identity: IdentityService,
     private readonly database: Database,
-  ) {}
+  ) {
+    this.reader = createRemoteProvider(
+      'mangadex',
+      database.connection
+        ? { wire: coordinatedWire(database.connection, 'mangadex', 400, 100) }
+        : {},
+    ).manga!.reader!;
+  }
+  private async enabled() {
+    const r = await this.database.connection!.pool.query<{ enabled: boolean }>(
+      'SELECT enabled FROM providers WHERE slug=$1',
+      ['mangadex'],
+    );
+    if (r.rows[0] && !r.rows[0].enabled)
+      throw new ApiFailure(
+        403,
+        'OPERATION_NOT_ALLOWED',
+        'MangaDex está deshabilitado por administración',
+      );
+  }
   private async profile(req: IncomingMessage) {
     return (await this.identity.selectedProfile(req)).profileId;
   }
@@ -36,7 +59,7 @@ export class ReaderController {
   @Get('history') async history(@Req() req: IncomingMessage) {
     const profile = await this.profile(req);
     const result = await this.database.connection!.pool.query(
-      `SELECT r.external_key AS "chapterId",a.title,e.number::float8 AS number,r.language,p.page,p.version,p.updated_at AS "updatedAt" FROM reading_progress p JOIN manga_chapters e ON e.id=p.delivery_id JOIN manga a ON a.id=e.manga_id JOIN LATERAL (SELECT r.external_key,r.language FROM provider_releases r JOIN provider_mappings m ON m.id=r.mapping_id JOIN providers s ON s.id=m.provider_id WHERE r.chapter_id=e.id AND s.slug='mangadex' AND s.enabled AND (p.external_chapter_id IS NULL OR r.external_key=p.external_chapter_id::text) ORDER BY r.fetched_at DESC LIMIT 1) r ON true WHERE p.profile_id=$1 ORDER BY p.updated_at DESC,p.delivery_id LIMIT 50`,
+      `SELECT r.external_key AS "chapterId",a.title,e.number::float8 AS number,r.language,p.page,p.version,p.updated_at AS "updatedAt" FROM reading_progress p JOIN manga_chapters e ON e.id=p.delivery_id JOIN manga a ON a.id=e.manga_id JOIN LATERAL (SELECT r.external_key,r.language FROM provider_releases r JOIN provider_mappings m ON m.id=r.mapping_id JOIN providers s ON s.id=m.provider_id WHERE r.chapter_id=e.id AND s.slug='mangadex' AND (p.external_chapter_id IS NULL OR r.external_key=p.external_chapter_id::text) ORDER BY r.fetched_at DESC LIMIT 1) r ON true WHERE p.profile_id=$1 ORDER BY p.updated_at DESC,p.delivery_id LIMIT 50`,
       [profile],
     );
     return result.rows;
@@ -48,6 +71,7 @@ export class ReaderController {
     const profile = await this.profile(req),
       id = parseUuid(value),
       canonical = await this.canonical(id);
+    await this.enabled();
     try {
       const chapter = await this.reader.chapter(id);
       const progress = await this.database.connection!.pool.query(
@@ -79,6 +103,7 @@ export class ReaderController {
     await this.profile(req);
     const id = parseUuid(value);
     await this.canonical(id);
+    await this.enabled();
     if (!/^[0-9]{1,3}$/.test(index))
       throw new ContractError('INVALID_PARAMETERS', 'Página inválida');
     try {

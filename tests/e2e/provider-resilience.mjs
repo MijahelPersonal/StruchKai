@@ -55,7 +55,7 @@ try {
     title.title,
   );
   assert.equal(service.availability('kitsu').state, 'unavailable');
-  const offer = service.playback('kitsu', 'kitsu-episode-1');
+  const offer = await service.playback('kitsu', 'kitsu-episode-1');
   assert.equal(offer.authorization, 'not_granted');
   assert.equal(offer.url, null);
   assert.match(offer.reason, /no concede un enlace de vídeo autorizado/);

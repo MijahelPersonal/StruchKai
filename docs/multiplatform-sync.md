@@ -49,3 +49,7 @@ La migración 0006 y el GRANT acotado de reading_history se aplicaron a las base
 Se verificaron con PostgreSQL real dos escrituras simultáneas, replay, conflicto por evento reutilizado, preferencias obsoletas, aislamiento por cuenta/perfil y rechazo de campos de autorización. Las pruebas de Electron verifican serialización de guardados, cierre, restauración y señal de actualización del lector con fixtures explícitos. No se declara una prueba en un dispositivo Android físico.
 
 El proveedor de vídeo remoto de anime sigue bloqueado por ausencia de autorización/activo configurado, según los informes existentes. No se inventaron URLs ni servidores. La API de lectura y sus límites, caché y renovación siguen funcionando con el adaptador MangaDex existente.
+
+## Controles operativos
+
+La migración 0007, configuración de entornos, plantilla Android deshabilitada, controles administrativos de proveedores y límites/health checks se describen en [backend-environments.md](backend-environments.md).

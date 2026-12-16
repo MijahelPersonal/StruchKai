@@ -1,0 +1,1 @@
+ALTER TABLE providers ADD COLUMN operator_disabled boolean NOT NULL DEFAULT false, ADD COLUMN control_version integer NOT NULL DEFAULT 0 CHECK(control_version>=0), ADD COLUMN control_updated_at timestamptz;

@@ -1,3 +1,4 @@
+import { administrationPaths } from './modules/administration/administration.openapi.js';
 import { syncPaths } from './modules/playback/sync.openapi.js';
 import { playbackPaths } from './modules/playback/playback.openapi.js';
 import { Controller, Get } from '@nestjs/common';
@@ -337,6 +338,7 @@ export class OpenApiController {
         ...automationPaths,
         ...playbackPaths,
         ...syncPaths,
+        ...administrationPaths,
       },
       components: {
         ...document.components,
