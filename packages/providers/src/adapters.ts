@@ -424,6 +424,15 @@ export function createRemoteProvider(
         'INVALID_PAGINATION',
         'Kitsu admite hasta 20 resultados por página',
       );
+    if (
+      query &&
+      ['popular', 'recent'].includes(query.sort) &&
+      !['kitsu', 'mangadex'].includes(provider)
+    )
+      throw new ContractError(
+        'INVALID_PARAMETERS',
+        'Este proveedor no admite este listado',
+      );
     if (query?.genre) {
       if (provider === 'mangadex') parseExternalId('mangadex', query.genre);
       else if (provider === 'jikan' && !/^[1-9][0-9]*$/.test(query.genre))
@@ -555,7 +564,7 @@ export function createRemoteProvider(
         'availableTranslatedLanguage[]': query.language,
       };
       params[
-        `order[${query.sort === 'title' ? 'title' : query.sort === 'year' ? 'year' : query.sort === 'updated' ? 'updatedAt' : 'relevance'}]`
+        `order[${query.sort === 'popular' ? 'followedCount' : query.sort === 'recent' ? 'latestUploadedChapter' : query.sort === 'title' ? 'title' : query.sort === 'year' ? 'year' : query.sort === 'updated' ? 'updatedAt' : 'relevance'}]`
       ] = query.sort === 'title' || query.sort === 'relevance' ? 'asc' : 'desc';
       const result = await call('/manga', context, params);
       if (!Array.isArray(result.data))
@@ -592,13 +601,17 @@ export function createRemoteProvider(
         'page[offset]': (query.page - 1) * query.limit,
         include: 'categories,mappings',
         sort:
-          query.sort === 'title'
-            ? 'id'
-            : query.sort === 'year'
+          query.sort === 'popular'
+            ? 'popularityRank'
+            : query.sort === 'recent'
               ? '-startDate'
-              : query.sort === 'updated'
-                ? '-updatedAt'
-                : undefined,
+              : query.sort === 'title'
+                ? 'id'
+                : query.sort === 'year'
+                  ? '-startDate'
+                  : query.sort === 'updated'
+                    ? '-updatedAt'
+                    : undefined,
       };
       const result = await call('/' + query.kind, context, params);
       if (!Array.isArray(result.data))

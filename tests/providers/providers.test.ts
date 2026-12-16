@@ -338,3 +338,40 @@ test('Jikan público retirado falla sin acceso de red; su adaptador conserva los
   );
   assert.equal(adapter.transport.status().lastFailure, null);
 });
+
+test('Populares y recientes utilizan los órdenes de origen de Kitsu y MangaDex', async () => {
+  const requests: URL[] = [];
+  const wire: Wire = async (url) => {
+    requests.push(url);
+    return {
+      status: 200,
+      headers: {},
+      body: { data: [], meta: { count: 0 }, links: {}, total: 0 },
+    };
+  };
+  for (const provider of ['kitsu', 'mangadex'] as const) {
+    const adapter = createRemoteProvider(provider, {
+      wire,
+      minimumIntervalMs: 0,
+    });
+    for (const sort of ['popular', 'recent'] as const) {
+      const page = await adapter.metadata!.searchCatalog!(
+        {
+          kind: provider === 'kitsu' ? 'anime' : 'manga',
+          sort,
+          page: 1,
+          limit: 2,
+        },
+        { signal: AbortSignal.timeout(1000) },
+      );
+      assert.equal(page.items.length, 0);
+    }
+  }
+  assert.equal(requests[0].searchParams.get('sort'), 'popularityRank');
+  assert.equal(requests[1].searchParams.get('sort'), '-startDate');
+  assert.equal(requests[2].searchParams.get('order[followedCount]'), 'desc');
+  assert.equal(
+    requests[3].searchParams.get('order[latestUploadedChapter]'),
+    'desc',
+  );
+});

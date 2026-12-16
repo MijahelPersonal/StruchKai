@@ -98,7 +98,7 @@ const query = [
   }),
   parameter('sort', {
     type: 'string',
-    enum: ['relevance', 'title', 'year', 'updated'],
+    enum: ['relevance', 'title', 'year', 'updated', 'popular', 'recent'],
   }),
 ];
 const releases = [

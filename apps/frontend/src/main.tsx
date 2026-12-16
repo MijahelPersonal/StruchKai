@@ -1,3 +1,4 @@
+import './styles.css';
 import { MediaWindow } from './MediaWindow.js';
 import { App } from './App.js';
 import { createRoot } from 'react-dom/client';

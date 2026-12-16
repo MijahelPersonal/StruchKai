@@ -214,7 +214,7 @@ export function App() {
       {section === 'Anime' && (
         <>
           <Catalog
-            key={localTitle ?? 'anime'}
+            key={profile.profileId + (localTitle ?? 'anime')}
             initialKind="anime"
             localId={localTitle}
           />
@@ -236,7 +236,7 @@ export function App() {
       )}
       {section === 'Manga' && (
         <>
-          <Catalog key="manga" initialKind="manga" />
+          <Catalog key={profile.profileId + 'manga'} initialKind="manga" />
           <button
             onClick={() =>
               void window.struchkaiWindows

@@ -40,3 +40,17 @@ test('Consulta de ofertas mantiene rutas cerradas y rechaza URLs y traversal', (
   ])
     assert.throws(() => catalogRequest('playback', input));
 });
+
+test('Populares y recientes son filtros explícitos validados', () => {
+  for (const sort of ['popular', 'recent']) {
+    const r = catalogRequest('search', {
+      provider: 'kitsu',
+      kind: 'anime',
+      query: { sort },
+    });
+    assert.equal(
+      new URL(r.path, 'http://localhost').searchParams.get('sort'),
+      sort,
+    );
+  }
+});

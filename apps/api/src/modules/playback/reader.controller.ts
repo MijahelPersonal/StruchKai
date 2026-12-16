@@ -32,6 +32,14 @@ export class ReaderController {
       );
     return result.rows[0].id as string;
   }
+  @Get('history') async history(@Req() req: IncomingMessage) {
+    const profile = await this.profile(req);
+    const result = await this.database.connection!.pool.query(
+      `SELECT r.external_key AS "chapterId",a.title,e.number::float8 AS number,r.language,p.page FROM reading_progress p JOIN manga_chapters e ON e.id=p.delivery_id JOIN manga a ON a.id=e.manga_id JOIN LATERAL (SELECT r.external_key,r.language FROM provider_releases r JOIN provider_mappings m ON m.id=r.mapping_id JOIN providers s ON s.id=m.provider_id WHERE r.chapter_id=e.id AND s.slug='mangadex' AND s.enabled ORDER BY r.fetched_at DESC LIMIT 1) r ON true WHERE p.profile_id=$1 ORDER BY p.created_at DESC,p.delivery_id LIMIT 50`,
+      [profile],
+    );
+    return result.rows;
+  }
   @Get('chapters/:id') async chapter(
     @Req() req: IncomingMessage,
     @Param('id') value: unknown,

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 const redirect = 'http://127.0.0.1:43821/oidc/callback';
 const clientId = 'struchkai-desktop';
 type Action =
+  | 'reader-history'
   | 'reader-external'
   | 'reader-chapter'
   | 'reader-page'
@@ -294,6 +295,8 @@ export function registerAuth(
       running = true;
       try {
         switch (action) {
+          case 'reader-history':
+            return { data: await call('reader/history') };
           case 'reader-external': {
             if (
               typeof value !== 'string' ||

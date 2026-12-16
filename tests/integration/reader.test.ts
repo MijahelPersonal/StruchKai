@@ -76,7 +76,12 @@ test(
         ReaderController: new (
           identity: IdentityService,
           database: Database,
-        ) => { save(req: IncomingMessage, body: unknown): Promise<unknown> };
+        ) => {
+          save(req: IncomingMessage, body: unknown): Promise<unknown>;
+          history(
+            req: IncomingMessage,
+          ): Promise<Array<{ chapterId: string; page: number }>>;
+        };
       };
       const controller = new ReaderController(identity, {
           connection: db,
@@ -91,8 +96,22 @@ test(
           [chapterId],
         );
       assert.equal((await get()).rows[0].page, 4);
+      assert.equal(
+        (await controller.history(req)).find((r) => r.chapterId === chapterId)
+          ?.page,
+        4,
+      );
       profileId = profiles.rows[1].id;
+      assert.equal(
+        (await controller.history(req)).some((r) => r.chapterId === chapterId),
+        false,
+      );
       await controller.save(req, { chapterId, page: 1 });
+      assert.equal(
+        (await controller.history(req)).find((r) => r.chapterId === chapterId)
+          ?.page,
+        1,
+      );
       const rows = (await get()).rows;
       assert.equal(rows.length, 2);
       assert.deepEqual(rows.map((r) => r.page).sort(), [1, 4]);

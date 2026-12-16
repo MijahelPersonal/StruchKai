@@ -1,3 +1,4 @@
+import { ContinueReading } from './ContinueReading.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
   ExternalProviderSummary,
@@ -24,7 +25,10 @@ function sourceState(provider: ExternalProviderSummary) {
 }
 function Cover({ title }: { title: ExternalTitle }) {
   const [image, setImage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    setImage(null);
+    setFailed(false);
     let active = true,
       objectUrl: string | undefined;
     if (title.coverUrl)
@@ -39,7 +43,10 @@ function Cover({ title }: { title: ExternalTitle }) {
           else if (objectUrl) URL.revokeObjectURL(objectUrl);
         })
         .catch(() => {
-          if (active) setImage(null);
+          if (active) {
+            setImage(null);
+            setFailed(true);
+          }
         });
     return () => {
       active = false;
@@ -61,7 +68,11 @@ function Cover({ title }: { title: ExternalTitle }) {
       referrerPolicy="no-referrer"
     />
   ) : (
-    <span>Sin portada disponible</span>
+    <span className="cover-placeholder">
+      {title.coverUrl && !failed
+        ? 'Cargando portada…'
+        : 'Sin portada disponible'}
+    </span>
   );
 }
 export function Catalog({
@@ -85,6 +96,7 @@ export function Catalog({
     useState<ExternalPage<ExternalRelease> | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [listing, setListing] = useState('Resultados');
   const [language, setLanguage] = useState('es');
   const query = useRef<Record<string, string>>({});
   const generation = useRef(0);
@@ -229,9 +241,33 @@ export function Catalog({
       if (typeof value === 'string' && value.trim())
         query.current[key] = value.trim();
     }
+    setListing('Resultados de búsqueda');
     void search();
   }
-  async function publications(title: ExternalTitle, page = 1, refresh = false) {
+  async function publications(
+    title: ExternalTitle,
+    page = 1,
+    refresh = false,
+    preferSpanish = false,
+  ) {
+    const preferredLanguage =
+      title.kind === 'manga' && preferSpanish
+        ? title.languages.includes('es')
+          ? 'es'
+          : title.languages.includes('es-la')
+            ? 'es-la'
+            : title.languages.includes('en')
+              ? 'en'
+              : language
+        : language;
+    if (title.kind === 'manga' && preferredLanguage !== language) {
+      setLanguage(preferredLanguage);
+      setMessage(
+        'Idioma seleccionado según disponibilidad: ' +
+          preferredLanguage +
+          '. Puedes cambiarlo en la lista de capítulos.',
+      );
+    }
     return catalog<ExternalPage<ExternalRelease>>(
       refresh ? 'refreshReleases' : 'releases',
       {
@@ -241,7 +277,7 @@ export function Catalog({
         query: {
           page: String(page),
           limit: '8',
-          ...(title.kind === 'manga' ? { language } : {}),
+          ...(title.kind === 'manga' ? { language: preferredLanguage } : {}),
         },
       },
     );
@@ -263,7 +299,7 @@ export function Catalog({
       );
       if (token !== generation.current) return;
       setSelected(detail);
-      const values = await publications(detail, 1, refresh);
+      const values = await publications(detail, 1, refresh, true);
       if (token === generation.current) setReleases(values);
     } catch (error) {
       if (token === generation.current)
@@ -295,169 +331,242 @@ export function Catalog({
   }
   return (
     <section aria-label="Catálogo externo">
-      <h2>Buscar anime y manga en fuentes externas</h2>
-      <p>
-        Consulta bajo demanda. Las fichas y las publicaciones no acreditan
-        derechos de reproducción.
-      </p>
-      <label>
-        Tipo{' '}
-        <select
-          aria-label="Tipo de contenido"
-          disabled
-          value={kind}
-          onChange={(event) => change(event.target.value as MediaKind)}
+      <div className="catalog-heading">
+        <h2>{kind === 'anime' ? 'Explorar anime' : 'Explorar manga'}</h2>
+        <p>Busca una obra, abre su ficha y elige un episodio o capítulo.</p>
+      </div>
+
+      {selected && (
+        <button
+          className="back-button"
+          onClick={() => {
+            generation.current++;
+            setSelected(null);
+            setReleases(null);
+            setBusy(false);
+            setMessage('');
+          }}
         >
-          <option value="anime">Anime</option>
-          <option value="manga">Manga</option>
-        </select>
-      </label>{' '}
-      <label>
-        Fuente{' '}
-        <select
-          aria-label="Fuente"
-          value={provider}
-          onChange={(event) => change(kind, event.target.value)}
-        >
-          {available.map((item) => (
-            <option
-              key={item.id}
-              value={item.id}
-              disabled={!item.settings.enabled}
+          ← Volver al catálogo
+        </button>
+      )}
+      {!selected && (
+        <>
+          <nav className="catalog-menu" aria-label="Explorar catálogo">
+            <button
+              disabled={busy}
+              onClick={() => {
+                setListing('Populares');
+                query.current = { sort: 'popular' };
+                void search();
+              }}
             >
-              {item.name}
-              {!item.settings.enabled ? ' · no disponible' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p>
-        {current?.settings.attribution} · Estado observado:{' '}
-        {current ? sourceState(current) : 'sin consultar'}.{' '}
-        {current?.settings.reason}
-      </p>
-      <p>
-        Capacidades: {current?.capabilities?.join(', ') || 'Sin consultar'}. Sin
-        reproducción autorizada: las publicaciones son información del catálogo.
-      </p>
-      <p>
-        {current?.availability.lastError
-          ? 'Último error: ' + current.availability.lastError
-          : ''}{' '}
-        {current?.availability.retryAfterSeconds
-          ? 'Reintenta dentro de ' +
-            current.availability.retryAfterSeconds +
-            ' segundos.'
-          : ''}
-      </p>
-      <button
-        disabled={busy}
-        onClick={() =>
-          void catalog<ExternalProviderSummary[]>('providers')
-            .then(setProviders)
-            .catch(() =>
-              setMessage('No se pudo consultar el estado de fuentes'),
-            )
-        }
-      >
-        Actualizar estado de fuentes
-      </button>
-      {available
-        .filter((item) => !item.settings.enabled)
-        .map((item) => (
-          <p key={item.id}>
-            {item.name}: {item.settings.reason ?? 'Fuente no disponible'}
-          </p>
-        ))}
-      <form
-        key={kind + provider}
-        onSubmit={submit}
-        aria-label="Buscar catálogo externo"
-      >
-        <label>
-          Título o título alternativo{' '}
-          <input
-            name="q"
-            maxLength={120}
-            placeholder={kind === 'anime' ? 'Cowboy Bebop' : 'Blue Period'}
-          />
-        </label>{' '}
-        <label>
-          Género{' '}
-          <input
-            name="genre"
-            list="external-genres"
-            placeholder={
-              provider === 'mangadex'
-                ? 'UUID de etiqueta'
-                : 'ID o slug de género'
-            }
-          />
-        </label>
-        <datalist id="external-genres">
-          {genres.map((genre) => (
-            <option key={genre.id} value={genre.id}>
-              {genre.name}
-            </option>
-          ))}
-        </datalist>{' '}
-        <button type="button" disabled={busy} onClick={() => void loadGenres()}>
-          Cargar géneros
-        </button>{' '}
-        {kind === 'anime' && (
-          <>
+              Populares
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setListing(
+                  kind === 'anime'
+                    ? 'Estrenos en emisión'
+                    : 'Capítulos recientes',
+                );
+                query.current = {
+                  sort: 'recent',
+                  ...(kind === 'anime' ? { status: 'releasing' } : {}),
+                };
+                void search();
+              }}
+            >
+              {kind === 'anime' ? 'Animes recientes' : 'Mangas recientes'}
+            </button>
+          </nav>
+          <details className="source-settings">
+            <summary>Fuentes y disponibilidad</summary>
+            <p>
+              Consulta bajo demanda. Las fichas y las publicaciones no acreditan
+              derechos de reproducción.
+            </p>
             <label>
-              Año <input name="year" type="number" min={1900} max={2100} />
-            </label>{' '}
-            <label>
-              Temporada{' '}
-              <select name="season">
-                <option value="">Todas</option>
-                <option value="winter">Invierno</option>
-                <option value="spring">Primavera</option>
-                <option value="summer">Verano</option>
-                <option value="fall">Otoño</option>
+              Tipo{' '}
+              <select
+                aria-label="Tipo de contenido"
+                disabled
+                value={kind}
+                onChange={(event) => change(event.target.value as MediaKind)}
+              >
+                <option value="anime">Anime</option>
+                <option value="manga">Manga</option>
               </select>
             </label>{' '}
-          </>
-        )}
-        <label>
-          Estado{' '}
-          <select name="status">
-            <option value="">Todos</option>
-            <option value="announced" disabled={provider === 'mangadex'}>
-              Anunciado
-            </option>
-            <option value="releasing">En publicación</option>
-            <option value="finished">Finalizado</option>
-            <option value="hiatus" disabled={provider === 'kitsu'}>
-              En pausa
-            </option>
-            <option value="cancelled" disabled={provider === 'kitsu'}>
-              Cancelado
-            </option>
-          </select>
-        </label>{' '}
-        <label>
-          Orden{' '}
-          <select name="sort">
-            <option value="relevance">Relevancia</option>
-            <option value="title">
-              Título{provider === 'kitsu' ? ' (página actual)' : ''}
-            </option>
-            <option value="year">Año</option>
-            <option value="updated" disabled={provider === 'jikan'}>
-              Actualización
-            </option>
-          </select>
-        </label>{' '}
-        <button disabled={busy || !current?.settings.enabled}>Buscar</button>
-      </form>
+            <label>
+              Fuente{' '}
+              <select
+                aria-label="Fuente"
+                value={provider}
+                onChange={(event) => change(kind, event.target.value)}
+              >
+                {available.map((item) => (
+                  <option
+                    key={item.id}
+                    value={item.id}
+                    disabled={!item.settings.enabled}
+                  >
+                    {item.name}
+                    {!item.settings.enabled ? ' · no disponible' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              {current?.settings.attribution} · Estado observado:{' '}
+              {current ? sourceState(current) : 'sin consultar'}.{' '}
+              {current?.settings.reason}
+            </p>
+            <p>
+              Capacidades:{' '}
+              {current?.capabilities?.join(', ') || 'Sin consultar'}. Sin
+              reproducción autorizada: las publicaciones son información del
+              catálogo.
+            </p>
+            <p>
+              {current?.availability.lastError
+                ? 'Último error: ' + current.availability.lastError
+                : ''}{' '}
+              {current?.availability.retryAfterSeconds
+                ? 'Reintenta dentro de ' +
+                  current.availability.retryAfterSeconds +
+                  ' segundos.'
+                : ''}
+            </p>
+            <button
+              disabled={busy}
+              onClick={() =>
+                void catalog<ExternalProviderSummary[]>('providers')
+                  .then(setProviders)
+                  .catch(() =>
+                    setMessage('No se pudo consultar el estado de fuentes'),
+                  )
+              }
+            >
+              Actualizar estado de fuentes
+            </button>
+            {available
+              .filter((item) => !item.settings.enabled)
+              .map((item) => (
+                <p key={item.id}>
+                  {item.name}: {item.settings.reason ?? 'Fuente no disponible'}
+                </p>
+              ))}
+          </details>
+          <form
+            className="catalog-search"
+            key={kind + provider}
+            onSubmit={submit}
+            aria-label="Buscar catálogo externo"
+          >
+            <label>
+              Título o título alternativo{' '}
+              <input
+                name="q"
+                maxLength={120}
+                placeholder={kind === 'anime' ? 'Cowboy Bebop' : 'Blue Period'}
+              />
+            </label>{' '}
+            <label>
+              Género{' '}
+              <input
+                name="genre"
+                list="external-genres"
+                placeholder={
+                  provider === 'mangadex'
+                    ? 'UUID de etiqueta'
+                    : 'ID o slug de género'
+                }
+              />
+            </label>
+            <datalist id="external-genres">
+              {genres.map((genre) => (
+                <option key={genre.id} value={genre.id}>
+                  {genre.name}
+                </option>
+              ))}
+            </datalist>{' '}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void loadGenres()}
+            >
+              Cargar géneros
+            </button>{' '}
+            {kind === 'anime' && (
+              <>
+                <label>
+                  Año <input name="year" type="number" min={1900} max={2100} />
+                </label>{' '}
+                <label>
+                  Temporada{' '}
+                  <select name="season">
+                    <option value="">Todas</option>
+                    <option value="winter">Invierno</option>
+                    <option value="spring">Primavera</option>
+                    <option value="summer">Verano</option>
+                    <option value="fall">Otoño</option>
+                  </select>
+                </label>{' '}
+              </>
+            )}
+            <label>
+              Estado{' '}
+              <select name="status">
+                <option value="">Todos</option>
+                <option value="announced" disabled={provider === 'mangadex'}>
+                  Anunciado
+                </option>
+                <option value="releasing">En publicación</option>
+                <option value="finished">Finalizado</option>
+                <option value="hiatus" disabled={provider === 'kitsu'}>
+                  En pausa
+                </option>
+                <option value="cancelled" disabled={provider === 'kitsu'}>
+                  Cancelado
+                </option>
+              </select>
+            </label>{' '}
+            <label>
+              Orden{' '}
+              <select name="sort">
+                <option value="relevance">Relevancia</option>
+                <option value="title">
+                  Título{provider === 'kitsu' ? ' (página actual)' : ''}
+                </option>
+                <option value="year">Año</option>
+                <option value="popular">Popularidad</option>
+                <option value="recent">Recientes</option>
+                <option value="updated" disabled={provider === 'jikan'}>
+                  Actualización
+                </option>
+              </select>
+            </label>{' '}
+            <button disabled={busy || !current?.settings.enabled}>
+              Buscar
+            </button>
+          </form>
+        </>
+      )}
+      {kind === 'manga' && !selected && <ContinueReading />}
+      {!selected && !results && (
+        <p>
+          Elige Populares o Recientes para explorar el catálogo, o escribe un
+          título en el buscador.
+        </p>
+      )}
       <p role="status" aria-live="polite">
         {busy ? 'Consultando fuente…' : message}
       </p>
-      {results && (
+      {results && !selected && (
         <div aria-label="Resultados externos">
+          <h3>{listing}</h3>
           <p>
             {results.total === null
               ? 'Total no proporcionado'
@@ -468,9 +577,12 @@ export function Catalog({
             <p key={warning}>{warning}</p>
           ))}
           {!results.items.length && <p>Sin resultados para esta consulta.</p>}
-          <ul>
+          <ul className="catalog-grid">
             {results.items.map((title) => (
-              <li key={title.source.provider + title.source.externalId}>
+              <li
+                className="catalog-card"
+                key={title.source.provider + title.source.externalId}
+              >
                 <Cover title={title} />{' '}
                 <button disabled={busy} onClick={() => void open(title)}>
                   {title.title}
@@ -497,7 +609,7 @@ export function Catalog({
         </div>
       )}
       {selected && (
-        <article aria-label="Ficha externa">
+        <article className="title-detail" aria-label="Ficha externa">
           <h3>{selected.title}</h3>
           {selected.kind === 'anime' &&
             selected.source.provider === 'kitsu' && (
@@ -565,6 +677,16 @@ export function Catalog({
           <button disabled={busy} onClick={() => void open(selected, true)}>
             Actualizar ficha y publicaciones
           </button>
+          {kind === 'anime' && (
+            <label className="playback-source">
+              Fuente de reproducción{' '}
+              <select disabled>
+                <option>
+                  Sin servidores remotos disponibles en este proveedor
+                </option>
+              </select>
+            </label>
+          )}
           <h4>
             {kind === 'anime' ? 'Episodios informados' : 'Capítulos informados'}
           </h4>
@@ -592,60 +714,66 @@ export function Catalog({
             <>
               <p>
                 Página {releases.page} ·{' '}
-                {releases.total ?? 'Total no proporcionado'} · Reproducción
-                autorizada: no disponible
+                {releases.total ?? 'Total no proporcionado'} ·{' '}
+                {kind === 'anime'
+                  ? 'La publicación no garantiza una fuente de vídeo.'
+                  : 'Lectura según disponibilidad del capítulo en MangaDex.'}
               </p>
               {releases.warnings.map((warning) => (
                 <p key={warning}>{warning}</p>
               ))}
-              <ol>
-                {releases.items.map((item) => (
-                  <li key={item.id}>
-                    {item.number ?? 'Sin número'} · {item.title ?? 'Sin título'}{' '}
-                    · {item.availability} ·{' '}
-                    {item.language ?? 'Idioma no informado'} ·{' '}
-                    {item.publishedAt ?? 'Sin fecha'}
-                    <button
-                      onClick={() =>
-                        void openRelease(item).catch(() =>
-                          setMessage('No se pudo abrir la ventana'),
-                        )
-                      }
-                    >
-                      {kind === 'anime'
-                        ? 'Abrir con archivo autorizado'
-                        : 'Leer capítulo'}
-                    </button>
-                    {kind === 'anime' && (
+              <ol className="release-list">
+                {[...releases.items]
+                  .sort(
+                    (a, b) => (a.number ?? Infinity) - (b.number ?? Infinity),
+                  )
+                  .map((item) => (
+                    <li key={item.id}>
+                      {item.number ?? 'Sin número'} ·{' '}
+                      {item.title ?? 'Sin título'} · {item.availability} ·{' '}
+                      {item.language ?? 'Idioma no informado'} ·{' '}
+                      {item.publishedAt ?? 'Sin fecha'}
                       <button
                         onClick={() =>
-                          void catalog<PlaybackOffer>('playback', {
-                            provider: selected.source.provider,
-                            id: item.id,
-                          })
-                            .then((offer) =>
-                              setMessage(
-                                offer.reason ??
-                                  'Sin fuente de reproducción autorizada para este episodio.',
-                              ),
-                            )
-                            .catch((error) =>
-                              setMessage(
-                                error instanceof Error
-                                  ? error.message
-                                  : 'No se pudieron consultar las fuentes',
-                              ),
-                            )
+                          void openRelease(item).catch(() =>
+                            setMessage('No se pudo abrir la ventana'),
+                          )
                         }
                       >
-                        Consultar fuentes remotas
+                        {kind === 'anime'
+                          ? 'Abrir con archivo autorizado'
+                          : 'Leer capítulo'}
                       </button>
-                    )}
-                    {item.credits.length
-                      ? ' · Créditos: ' + item.credits.join(', ')
-                      : ''}
-                  </li>
-                ))}
+                      {kind === 'anime' && (
+                        <button
+                          onClick={() =>
+                            void catalog<PlaybackOffer>('playback', {
+                              provider: selected.source.provider,
+                              id: item.id,
+                            })
+                              .then((offer) =>
+                                setMessage(
+                                  offer.reason ??
+                                    'Sin fuente de reproducción autorizada para este episodio.',
+                                ),
+                              )
+                              .catch((error) =>
+                                setMessage(
+                                  error instanceof Error
+                                    ? error.message
+                                    : 'No se pudieron consultar las fuentes',
+                                ),
+                              )
+                          }
+                        >
+                          Consultar fuentes remotas
+                        </button>
+                      )}
+                      {item.credits.length
+                        ? ' · Créditos: ' + item.credits.join(', ')
+                        : ''}
+                    </li>
+                  ))}
               </ol>
               {!releases.items.length && (
                 <p>

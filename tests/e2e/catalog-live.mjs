@@ -29,8 +29,21 @@ try {
     args: [...(profile ? ['--user-data-dir=' + profile] : []), 'apps/desktop'],
   });
   const window = await authenticatedDesktop(desktop);
+  await mkdir('.struchkai-local/screenshots', { recursive: true });
   await window.getByLabel('Título o título alternativo').fill('Cowboy Bebop');
   await window.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await window
+    .getByRole('button', { name: 'Cowboy Bebop', exact: true })
+    .waitFor();
+  await window.waitForFunction(() =>
+    [...globalThis.document.images].some(
+      (i) => i.complete && i.naturalWidth > 1,
+    ),
+  );
+  await window.screenshot({
+    path: '.struchkai-local/screenshots/anime-grid.png',
+    fullPage: true,
+  });
   await window
     .getByRole('button', { name: 'Cowboy Bebop', exact: true })
     .click();
@@ -58,6 +71,9 @@ try {
   const accountButtons = await window
     .getByRole('button', { name: 'Mi biblioteca', exact: true })
     .count();
+  await window
+    .getByRole('button', { name: '← Volver al catálogo', exact: true })
+    .click();
   assert.equal(
     await window.locator('option[value="jikan"]').isDisabled(),
     true,
@@ -79,6 +95,18 @@ try {
   await window.getByRole('button', { name: 'Manga', exact: true }).click();
   await window.getByLabel('Título o título alternativo').fill('Blue Period');
   await window.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await window
+    .getByRole('button', { name: 'Blue Period', exact: true })
+    .waitFor();
+  await window.waitForFunction(() =>
+    [...globalThis.document.images].some(
+      (i) => i.complete && i.naturalWidth > 1,
+    ),
+  );
+  await window.screenshot({
+    path: '.struchkai-local/screenshots/manga-grid.png',
+    fullPage: true,
+  });
   await window
     .getByRole('button', { name: 'Blue Period', exact: true })
     .click();

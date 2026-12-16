@@ -184,12 +184,25 @@ try {
   await authenticatedWeb(web);
   await web.goto(base);
   await web.getByRole('button', { name: 'Anime', exact: true }).click();
+  await web.getByRole('button', { name: 'Populares', exact: true }).click();
+  await web.getByRole('heading', { name: 'Populares', exact: true }).waitFor();
+  await web
+    .getByRole('button', { name: 'Animes recientes', exact: true })
+    .click();
+  await web
+    .getByRole('heading', { name: 'Estrenos en emisión', exact: true })
+    .waitFor();
   await web.getByLabel('Título o título alternativo').fill('Alias de fixture');
   await web.getByRole('button', { name: 'Buscar', exact: true }).click();
   await web
     .getByRole('button', { name: 'Anime de fixture', exact: true })
     .click();
   await web.getByText('Publicación 1', { exact: false }).waitFor();
+  assert.equal(
+    await web.getByRole('form', { name: 'Buscar catálogo externo' }).count(),
+    0,
+  );
+  assert.equal(await web.locator('.catalog-grid').count(), 0);
   await web.getByRole('button', { name: 'Consultar fuentes remotas' }).click();
   await web
     .getByText(
@@ -220,6 +233,9 @@ try {
         new URL(value).searchParams.get('language') === 'en',
     ),
   );
+  await web
+    .getByRole('button', { name: '← Volver al catálogo', exact: true })
+    .click();
   await web.getByLabel('Título o título alternativo').fill('caída');
   await web.getByRole('button', { name: 'Buscar', exact: true }).click();
   await web.getByText(/Fuente de fixture caída/).waitFor();

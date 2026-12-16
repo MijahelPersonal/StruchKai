@@ -16,6 +16,18 @@ try {
     ipcMain.removeHandler('struchkai:auth');
     ipcMain.handle('struchkai:auth', (_e, action, value) => {
       if (action === 'account') return { data: globalThis.fixtureUser };
+      if (action === 'reader-history')
+        return {
+          data: [
+            {
+              chapterId: '11111111-1111-4111-8111-111111111111',
+              title: 'Manga fixture',
+              number: 1,
+              language: 'en',
+              page: globalThis.readerPage,
+            },
+          ],
+        };
       if (action === 'reader-chapter')
         return {
           data: {
@@ -41,15 +53,11 @@ try {
       return { data: [] };
     });
   });
+  await main.getByRole('button', { name: 'Manga', exact: true }).click();
   const opened = app.waitForEvent('window');
-  await main.evaluate(() =>
-    globalThis.struchkaiWindows.open({
-      kind: 'reader',
-      title: 'Manga fixture',
-      chapterId: '11111111-1111-4111-8111-111111111111',
-      number: 1,
-    }),
-  );
+  await main
+    .getByRole('button', { name: 'Continuar capítulo', exact: true })
+    .click();
   const page = await opened;
   await page.getByRole('img', { name: 'Página 1', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Página siguiente' }).click();

@@ -36,7 +36,7 @@ export interface ExternalQuery {
   year?: number;
   season?: 'winter' | 'spring' | 'summer' | 'fall';
   status?: PublicationStatus;
-  sort: 'relevance' | 'title' | 'year' | 'updated';
+  sort: 'relevance' | 'title' | 'year' | 'updated' | 'popular' | 'recent';
   language?: string;
   page: number;
   limit: number;
@@ -187,7 +187,14 @@ export function parseExternalQuery(
       'unknown',
     ]),
     sort:
-      choice('sort', ['relevance', 'title', 'year', 'updated']) ?? 'relevance',
+      choice('sort', [
+        'relevance',
+        'title',
+        'year',
+        'updated',
+        'popular',
+        'recent',
+      ]) ?? 'relevance',
     language: choice('language', ['es', 'es-la', 'en', 'ja']),
     page: integer('page', 1, 400),
     limit: integer('limit', 20, 25),
