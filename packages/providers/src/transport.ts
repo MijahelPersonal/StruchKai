@@ -79,12 +79,15 @@ async function pinnedRequest(
   url: URL,
   body: unknown,
   signal: AbortSignal,
-  image = false,
+  image: boolean | 'manga' = false,
 ): Promise<WireReply> {
   if (!image) validateProviderUrl(url.href);
   else if (
     url.protocol !== 'https:' ||
-    !imageHosts.has(url.hostname) ||
+    !(image === 'manga'
+      ? url.hostname === 'uploads.mangadex.org' ||
+        /^(?:[a-z0-9-]+\.)+mangadex\.network$/.test(url.hostname)
+      : imageHosts.has(url.hostname)) ||
     url.port ||
     url.username ||
     url.password ||
@@ -358,4 +361,26 @@ export class ProviderTransport {
         .finally(() => signal.removeEventListener('abort', abort));
     });
   }
+}
+
+export async function fetchMangaPage(urlValue: string, signal: AbortSignal) {
+  const reply = await pinnedRequest(
+    new URL(urlValue),
+    undefined,
+    signal,
+    'manga',
+  );
+  if (reply.status === 429)
+    throw new ProviderError(
+      'rate_limited',
+      Math.max(1, Number(reply.headers['retry-after']) || 60),
+    );
+  const contentType = reply.headers['content-type']?.split(';')[0];
+  if (
+    reply.status !== 200 ||
+    !['image/jpeg', 'image/png', 'image/webp'].includes(contentType) ||
+    !Buffer.isBuffer(reply.body)
+  )
+    throw new ProviderError('offline');
+  return { bytes: reply.body, contentType };
 }

@@ -6,6 +6,10 @@ import { join } from 'node:path';
 const redirect = 'http://127.0.0.1:43821/oidc/callback';
 const clientId = 'struchkai-desktop';
 type Action =
+  | 'reader-external'
+  | 'reader-chapter'
+  | 'reader-page'
+  | 'reader-save'
   | 'player-resolve'
   | 'player-title'
   | 'player-save'
@@ -249,6 +253,10 @@ export function registerAuth(
         (event.sender !== window.webContents &&
           ![
             'account',
+            'reader-external',
+            'reader-chapter',
+            'reader-page',
+            'reader-save',
             'player-save',
             'player-progress',
             'player-history',
@@ -265,7 +273,10 @@ export function registerAuth(
         pendingGrant?.abort();
         return { data: Boolean(pendingGrant) };
       }
-      if (typeof action === 'string' && action.startsWith('player-')) {
+      if (
+        typeof action === 'string' &&
+        (action.startsWith('player-') || action.startsWith('reader-'))
+      ) {
         const deadline = Date.now() + 9000;
         while (running && !loggingOut && Date.now() < deadline)
           await new Promise((resolve) => setTimeout(resolve, 25));
@@ -283,6 +294,61 @@ export function registerAuth(
       running = true;
       try {
         switch (action) {
+          case 'reader-external': {
+            if (
+              typeof value !== 'string' ||
+              !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
+            )
+              throw new Error('Capítulo inválido');
+            const chapter = (await call('reader/chapters/' + value)) as {
+              externalUrl?: string;
+            } | null;
+            if (!chapter?.externalUrl) throw new Error('Sin sitio oficial');
+            const url = new URL(chapter.externalUrl);
+            if (
+              url.protocol !== 'https:' ||
+              url.username ||
+              url.password ||
+              url.port ||
+              ![
+                'kodansha.us',
+                'mangaplus.shueisha.co.jp',
+                'www.viz.com',
+                'viz.com',
+              ].includes(url.hostname)
+            )
+              throw new Error('Editor externo no admitido todavía');
+            await shell.openExternal(url.href);
+            return { data: true };
+          }
+          case 'reader-chapter':
+            if (
+              typeof value !== 'string' ||
+              !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
+            )
+              throw new Error('Capítulo inválido');
+            return { data: await call('reader/chapters/' + value) };
+          case 'reader-page': {
+            const v = value as { chapterId?: unknown; page?: unknown };
+            if (
+              !v ||
+              typeof v.chapterId !== 'string' ||
+              !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
+                v.chapterId,
+              ) ||
+              !Number.isInteger(v.page) ||
+              Number(v.page) < 0 ||
+              Number(v.page) > 499
+            )
+              throw new Error('Página inválida');
+            return {
+              data: await call(
+                'reader/chapters/' + v.chapterId + '/pages/' + v.page,
+              ),
+            };
+          }
+          case 'reader-save':
+            return { data: await call('reader/progress', 'PUT', value) };
           case 'player-resolve':
           case 'player-title':
             if (

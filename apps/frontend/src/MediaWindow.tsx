@@ -3,6 +3,9 @@ import {
   parseMediaWindowRequest,
   type MediaWindowRequest,
 } from '@struchkai/contracts';
+const Reader = lazy(() =>
+  import('./Reader.js').then((m) => ({ default: m.Reader })),
+);
 const Player = lazy(() =>
   import('./player/Player.js').then((m) => ({ default: m.Player })),
 );
@@ -63,18 +66,9 @@ export function MediaWindow() {
           <Player context={context} />
         </Suspense>
       ) : (
-        <section aria-label="Lector de manga">
-          <h2>Lectura de manga</h2>
-          <p>
-            Sin páginas con autorización de lectura. Esta ventana prepara el
-            lector; no descarga capítulos.
-          </p>
-          <p>Idioma: {context.language ?? 'No informado'}</p>
-          <p>
-            Progreso de lectura y navegación entre capítulos pendientes del
-            lector definitivo.
-          </p>
-        </section>
+        <Suspense fallback={<p>Cargando lector…</p>}>
+          <Reader context={context} />
+        </Suspense>
       )}
     </main>
   );

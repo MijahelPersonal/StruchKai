@@ -126,16 +126,20 @@ export function Catalog({
   async function openRelease(item: ExternalRelease) {
     if (!selected) return;
     if (selected.kind === 'manga') {
+      if (selected.source.provider !== 'mangadex') {
+        setMessage(
+          'Esta fuente solo ofrece metadatos. Elige MangaDex para consultar lectura.',
+        );
+        return;
+      }
       const reply = await window.struchkaiWindows?.open({
         kind: 'reader',
         title: selected.title,
+        chapterId: item.source.externalId,
         ...(item.number === null ? {} : { number: item.number }),
         ...(item.language ? { language: item.language } : {}),
       });
-      setMessage(
-        reply?.error ??
-          'Lector preparado; esta fuente no proporciona páginas autorizadas a StruchKai.',
-      );
+      setMessage(reply?.error ?? 'Capítulo abierto en el lector independiente');
       return;
     }
     const reply = await window.struchkaiAuth?.run('player-resolve', item.id);
@@ -610,7 +614,7 @@ export function Catalog({
                     >
                       {kind === 'anime'
                         ? 'Abrir con archivo autorizado'
-                        : 'Preparar lectura'}
+                        : 'Leer capítulo'}
                     </button>
                     {kind === 'anime' && (
                       <button

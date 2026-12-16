@@ -1,3 +1,4 @@
+import type { ChapterReader } from './reader.js';
 import {
   parseId,
   type CatalogTitle,
@@ -66,6 +67,7 @@ export interface PlaybackProvider {
   } | null>;
 }
 export interface MangaProvider {
+  reader?: ChapterReader;
   chaptersPage?(
     id: string,
     query: ExternalQuery,
@@ -128,3 +130,5 @@ export class ProviderRegistry {
     return this.adapters.get(id);
   }
 }
+
+export * from './reader.js';

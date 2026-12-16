@@ -159,7 +159,7 @@ export class WindowManager {
     if (
       window.isDestroyed() ||
       ![...this.entries.values()].some(
-        (entry) => entry.window === window && entry.context?.kind === 'player',
+        (entry) => entry.window === window && Boolean(entry.context),
       )
     )
       return Promise.resolve();

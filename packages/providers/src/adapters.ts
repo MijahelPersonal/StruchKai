@@ -1,3 +1,4 @@
+import { MangaDexReader } from './reader.js';
 import type {
   CatalogTitle,
   ExternalTitle,
@@ -1017,6 +1018,7 @@ export function createRemoteProvider(
     ...(manga
       ? {
           manga: {
+            reader: new MangaDexReader(transport),
             chaptersPage: releases,
             listChapters: async (id, context) =>
               (

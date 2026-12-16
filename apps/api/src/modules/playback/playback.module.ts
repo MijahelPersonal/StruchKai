@@ -1,3 +1,4 @@
+import { ReaderController } from './reader.controller.js';
 import {
   Module,
   Controller,
@@ -146,5 +147,8 @@ class PlaybackController {
     return value;
   }
 }
-@Module({ imports: [IdentityModule], controllers: [PlaybackController] })
+@Module({
+  imports: [IdentityModule],
+  controllers: [PlaybackController, ReaderController],
+})
 export class PlaybackModule {}

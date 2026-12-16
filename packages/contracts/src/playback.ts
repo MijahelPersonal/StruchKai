@@ -111,6 +111,7 @@ export interface MediaWindowRequest {
   kind: 'player' | 'reader';
   title: string;
   episodeId?: string;
+  chapterId?: string;
   number?: number;
   language?: string;
 }
@@ -120,7 +121,15 @@ export function parseMediaWindowRequest(input: unknown): MediaWindowRequest {
   const v = input as Record<string, unknown>;
   if (
     Object.keys(v).some(
-      (k) => !['kind', 'title', 'episodeId', 'number', 'language'].includes(k),
+      (k) =>
+        ![
+          'kind',
+          'title',
+          'episodeId',
+          'chapterId',
+          'number',
+          'language',
+        ].includes(k),
     ) ||
     (v.kind !== 'player' && v.kind !== 'reader') ||
     typeof v.title !== 'string' ||
@@ -139,6 +148,7 @@ export function parseMediaWindowRequest(input: unknown): MediaWindowRequest {
   return {
     kind: v.kind as MediaWindowRequest['kind'],
     title: v.title.trim(),
+    ...(v.chapterId === undefined ? {} : { chapterId: parseUuid(v.chapterId) }),
     ...(v.episodeId === undefined ? {} : { episodeId: parseUuid(v.episodeId) }),
     ...(v.number === undefined ? {} : { number: v.number as number }),
     ...(v.language === undefined ? {} : { language: v.language as string }),
