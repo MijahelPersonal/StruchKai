@@ -512,6 +512,34 @@ export class ExternalService {
       this.coverPending.delete(title.coverUrl);
     }
   }
+  async directSources(episodeId: string, refresh = false) {
+    if (!this.database.connection) return [];
+    const bindings = await this.database.connection.pool.query<{
+      provider: string;
+      externalId: string;
+    }>(
+      `SELECT p.slug AS provider,r.external_key AS "externalId" FROM provider_releases r JOIN provider_mappings m ON m.id=r.mapping_id JOIN providers p ON p.id=m.provider_id WHERE r.episode_id=$1 AND p.enabled ORDER BY p.priority,p.slug LIMIT 8`,
+      [episodeId],
+    );
+    for (const binding of bindings.rows) {
+      const adapter = this.registry.find(binding.provider) as
+        RemoteAdapter | undefined;
+      if (
+        !adapter?.settings?.enabled ||
+        !adapter.descriptor.usagePolicy.allowsPlayback ||
+        !adapter.playback?.listDirectSources
+      )
+        continue;
+      const sources = await this.run(adapter, () =>
+        adapter.playback!.listDirectSources!(binding.externalId, {
+          signal: AbortSignal.timeout(10000),
+          refresh,
+        }),
+      );
+      if (sources.length) return sources;
+    }
+    return [];
+  }
   async playback(
     provider: unknown,
     episodeId: unknown,
@@ -519,6 +547,11 @@ export class ExternalService {
     await this.assertEnabled(parseId(provider));
     const adapter = this.adapter(provider),
       id = parseId(episodeId);
+    const describe = adapter.playback?.describePlayback;
+    if (describe && adapter.descriptor.usagePolicy.allowsPlayback)
+      return this.run(adapter, () =>
+        describe(id, { signal: AbortSignal.timeout(10000) }),
+      );
     return {
       provider: adapter.descriptor.id,
       episodeId: id,

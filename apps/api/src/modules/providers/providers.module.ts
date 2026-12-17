@@ -62,6 +62,7 @@ function fixtureRegistry(database: Database) {
     'tvmaze',
     'mangaupdates',
     'ann',
+    'morevna',
   ] as const)
     registry.register(
       createRemoteProvider(

@@ -8,8 +8,14 @@ export class MediaEngine {
   ) {}
   load(url: string, format: string) {
     this.destroy();
-    if (!url.startsWith('blob:'))
-      throw new Error('Solo archivos elegidos explícitamente');
+    if (
+      !url.startsWith('blob:') &&
+      !(
+        format === 'mp4' &&
+        /^struchkai-media:\/\/catalog\/[0-9a-f-]{36}$/.test(url)
+      )
+    )
+      throw new Error('Origen de reproducción no autorizado');
     if (format === 'hls' && Hls.isSupported()) {
       const hls = (this.hls = new Hls({
         enableWorker: true,

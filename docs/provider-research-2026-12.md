@@ -52,6 +52,10 @@ El original usa Axios y Cheerio para varias rutas HTML. Su adaptador MangaDex co
 - Los nuevos adaptadores pasan por host HTTPS permitido, resolución DNS pública fijada a la conexión, límites de tamaño, timeouts, caché y cuotas en PostgreSQL. TVmaze y MangaUpdates usan 30/min y 1,1 s entre reservas. ANN usa 25/min y 2,1 s. HTTP 429/503 respeta `Retry-After` y una espera acotada resuelve diferencias pequeñas entre relojes de transporte y PostgreSQL. El estado de proveedor se actualiza a partir de consultas, sin sondeos automáticos nuevos.
 - Electron admite «Buscar con alternativas» y atribuciones a los proveedores. El proceso principal permite abrir las referencias verificadas en el navegador del sistema. El renderer conserva su aislamiento. REST, esquema OpenAPI y contratos compartidos sirven también a un futuro cliente móvil.
 
+## Reproducción directa incorporada
+
+**Morevna Project** ofrece MP4 de anime independiente en el reproductor propio. El adaptador consulta el catálogo público del estudio por WordPress REST y resuelve por número de episodio los archivos licenciados de Internet Archive. Los episodios 3 y 4 respondieron HTTP 206. Los subtítulos del editor se consultan por la API de GitHub. [Implementación, uso y pruebas de reproducción](direct-media.md) · [Publicación oficial del estudio](https://morevnaproject.org/anime/).
+
 ## Reproducción y lectura en servicios oficiales
 
 Para distribuir vídeo de Crunchyroll u otro licenciatario dentro del reproductor propio se requiere solicitar a su equipo comercial o a su representante de distribución un acuerdo por catálogo y territorio. La solicitud debe especificar StruchKai, Windows/Android, países, títulos, ventanas de licencia, modalidad de entrega, requisitos de DRM y derechos de subtítulos/audio. Los enlaces de TMDB o AnimeSchedule sirven para mostrar dónde consultar la obra. Para abrir capítulos de una editorial como Shueisha o Kodansha dentro del lector propio se requiere un acuerdo equivalente para páginas y territorios. La interfaz oficial de MangaDex sigue siendo la fuente operativa de lectura integrada.

@@ -1,3 +1,5 @@
+import { ProvidersModule } from '../providers/providers.module.js';
+import { ExternalService } from '../providers/external.service.js';
 import {
   ProgressStore,
   ProgressNotFound,
@@ -13,10 +15,12 @@ import {
   Req,
   Body,
   Param,
+  Query,
   Res,
 } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
 import {
+  ContractError,
   parseProgress,
   parsePlayerPreferences,
   parseUuid,
@@ -31,6 +35,7 @@ class PlaybackController {
   constructor(
     private readonly identity: IdentityService,
     private readonly database: Database,
+    private readonly external: ExternalService,
   ) {}
   private async profile(req: IncomingMessage) {
     return (await this.identity.selectedProfile(req)).profileId;
@@ -47,6 +52,22 @@ class PlaybackController {
     if (!result.rowCount)
       throw new ApiFailure(404, 'NOT_FOUND', 'Episodio no encontrado');
     return result.rows[0];
+  }
+  @Get('sources/:id') async sources(
+    @Req() req: IncomingMessage,
+    @Param('id') id: unknown,
+    @Query() query: Record<string, unknown>,
+  ) {
+    await this.profile(req);
+    if (
+      Object.keys(query).some((key) => key !== 'refresh') ||
+      (query.refresh !== undefined && query.refresh !== 'true')
+    )
+      throw new ContractError(
+        'INVALID_PARAMETERS',
+        'Consulta de fuentes inválida',
+      );
+    return this.external.directSources(parseUuid(id), query.refresh === 'true');
   }
   @Get('titles/:slug') async title(
     @Req() req: IncomingMessage,
@@ -130,7 +151,7 @@ class PlaybackController {
   }
 }
 @Module({
-  imports: [IdentityModule],
+  imports: [IdentityModule, ProvidersModule],
   controllers: [PlaybackController, ReaderController, SyncController],
 })
 export class PlaybackModule {}

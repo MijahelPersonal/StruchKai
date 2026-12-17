@@ -12,6 +12,7 @@ type Action =
   | 'reader-chapter'
   | 'reader-page'
   | 'reader-save'
+  | 'player-sources'
   | 'player-resolve'
   | 'player-title'
   | 'player-save'
@@ -47,6 +48,8 @@ export function registerAuth(
     invalidate(): void;
     progress(kind: 'watch' | 'reading'): void;
     beforeLogout(): Promise<void>;
+    playerEpisode(event: Electron.IpcMainInvokeEvent): string | undefined;
+    attachMedia(event: Electron.IpcMainInvokeEvent, data: unknown): unknown;
   },
 ) {
   const issuer = new URL(
@@ -213,13 +216,18 @@ export function registerAuth(
       return false;
     }
   }
-  async function call(route: string, method = 'GET', body?: unknown) {
+  async function call(
+    route: string,
+    method = 'GET',
+    body?: unknown,
+    timeoutMs = 8000,
+  ) {
     if (!tokens && !(await refresh())) return null;
     const send = () =>
       fetch(new URL('/v1/' + route, api), {
         method,
         redirect: 'error',
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(timeoutMs),
         headers: {
           Authorization: 'Bearer ' + tokens?.access_token,
           'Content-Type': 'application/json',
@@ -265,6 +273,7 @@ export function registerAuth(
             'reader-page',
             'reader-save',
             'player-save',
+            'player-sources',
             'player-progress',
             'player-history',
             'player-preferences',
@@ -360,6 +369,22 @@ export function registerAuth(
             const data = await call('reader/progress', 'PUT', value);
             if (data) lifecycle?.progress('reading');
             return { data };
+          }
+          case 'player-sources': {
+            const episodeId = lifecycle?.playerEpisode(event);
+            if (!episodeId || (value !== undefined && value !== true))
+              throw new Error('Fuente fuera del episodio activo');
+            const sources = await call(
+              'playback/sources/' +
+                episodeId +
+                (value === true ? '?refresh=true' : ''),
+              'GET',
+              undefined,
+              15000,
+            );
+            if (lifecycle?.playerEpisode(event) !== episodeId)
+              return { error: 'La ventana de reproducción cambió' };
+            return { data: lifecycle?.attachMedia(event, sources ?? []) };
           }
           case 'player-resolve':
           case 'player-title':

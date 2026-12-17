@@ -73,6 +73,12 @@ export class WindowManager {
         event.senderFrame.url === url,
     );
   }
+  playerEpisode(event: IpcMainInvokeEvent): string | undefined {
+    const entry = this.entries.get('player');
+    return entry?.window.webContents === event.sender && this.trusted(event)
+      ? entry.context?.episodeId
+      : undefined;
+  }
   create(role: string, context?: MediaWindowRequest, profileId?: string) {
     const url = this.baseUrl + (context ? '#' + role : '');
     const window = new BrowserWindow({

@@ -1,9 +1,22 @@
+import { RemoteMedia } from './remote-media.js';
 import { WindowManager } from './windows.js';
 import { registerAuth } from './auth.js';
 import { registerCatalog } from './catalog.js';
 import { loadDesktopEnvironment } from './environment.js';
-import { app, type BrowserWindow, session } from 'electron';
+import { app, type BrowserWindow, session, protocol } from 'electron';
 import { fileURLToPath } from 'node:url';
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'struchkai-media',
+    privileges: {
+      standard: true,
+      secure: true,
+      stream: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
 app.setName('StruchKai');
 if (process.platform === 'win32')
   app.setAppUserModelId('com.struchkai.desktop');
@@ -21,6 +34,7 @@ app.on('window-all-closed', () => app.quit());
 async function start() {
   await app.whenReady();
   const browserSession = session.fromPartition('struchkai-renderer');
+  const remoteMedia = new RemoteMedia(browserSession);
   const playerUrl =
     (dev
       ? localUrl + '/'
@@ -59,8 +73,8 @@ async function start() {
     const headers = { ...details.responseHeaders };
     headers['Content-Security-Policy'] = [
       dev
-        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: ws://127.0.0.1:5173; object-src 'none'; base-uri 'none'"
-        : "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src blob:; object-src 'none'; base-uri 'none'",
+        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: struchkai-media:; worker-src 'self' blob:; connect-src 'self' blob: ws://127.0.0.1:5173; object-src 'none'; base-uri 'none'"
+        : "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: struchkai-media:; worker-src 'self' blob:; connect-src blob:; object-src 'none'; base-uri 'none'",
     ];
     callback({ responseHeaders: headers });
   });
@@ -77,6 +91,8 @@ async function start() {
     invalidate: () => windows.invalidate(),
     progress: (kind) => windows.notifyProgress(kind),
     beforeLogout: () => windows.shutdown(),
+    playerEpisode: (event) => windows.playerEpisode(event),
+    attachMedia: (event, data) => remoteMedia.attach(event.sender, data),
   });
   let shuttingDown = false;
   window.on('close', (event) => {

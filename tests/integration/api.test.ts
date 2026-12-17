@@ -65,6 +65,9 @@ test(
       assert.match(error.requestId, /^[\da-f-]{36}$/);
       assert.equal(result.headers.get('X-Request-Id'), error.requestId);
     };
+    const offer = await call('/v1/external/kitsu/playback/kitsu-episode-1');
+    assert.equal(offer.status, 200);
+    assert.equal((await offer.json()).authorization, 'not_granted');
     const catalog = await call('/v1/anime?genre=adventure&limit=1&page=2');
     assert.equal(catalog.status, 200);
     const page = await catalog.json();

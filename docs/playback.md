@@ -1,5 +1,7 @@
 # Fase G · implementación en curso
 
+El proveedor Morevna Project incorpora MP4 remoto licenciado en el reproductor propio. Consulta [reproducción directa](direct-media.md) para el alcance vigente. Los resultados anteriores conservan la fecha y contexto de sus pruebas.
+
 No se declara completada la Fase G. Este incremento incorpora un motor HTML5 Video con HLS.js 1.7.5, selección explícita de archivos locales MP4/WebM y manifests HLS sin cifrado, controles funcionales, pistas reales HLS, WebVTT/SRT y contratos de progreso. No existe una fuente comercial o de anime autorizada que proporcione vídeos en los adaptadores actuales. Las publicaciones Kitsu/MangaDex no se convierten en URLs reproducibles.
 
 ## Arquitectura

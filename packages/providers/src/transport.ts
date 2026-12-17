@@ -36,6 +36,9 @@ const allowedHosts = new Set([
   'kitsu.app',
   'cdn.animenewsnetwork.com',
   'api.tvmaze.com',
+  'morevnaproject.org',
+  'archive.org',
+  'api.github.com',
   'api.mangaupdates.com',
 ]);
 export function validateProviderUrl(value: string): URL {
@@ -46,7 +49,15 @@ export function validateProviderUrl(value: string): URL {
     url.port ||
     url.username ||
     url.password ||
-    url.hash
+    url.hash ||
+    (url.hostname === 'morevnaproject.org' &&
+      !/^\/wp-json\/wp\/v2\/pages(?:\/3950)?$/.test(url.pathname)) ||
+    (url.hostname === 'archive.org' &&
+      !/^\/metadata\/morevna-ep[1-9][0-9]{0,3}$/.test(url.pathname)) ||
+    (url.hostname === 'api.github.com' &&
+      !/^\/repos\/morevnaproject-org\/subtitles-translation\/contents\/output\/morevna-ep[1-9][0-9]{0,3}$/.test(
+        url.pathname,
+      ))
   )
     throw new ProviderError('policy');
   return url;

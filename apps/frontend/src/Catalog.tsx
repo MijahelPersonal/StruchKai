@@ -136,7 +136,7 @@ export function Catalog({
       live = false;
     };
   }, [localId]);
-  async function openRelease(item: ExternalRelease) {
+  async function openRelease(item: ExternalRelease, remote = false) {
     if (!selected) return;
     if (selected.kind === 'manga') {
       if (selected.source.provider !== 'mangadex') {
@@ -165,13 +165,24 @@ export function Catalog({
       kind: 'player',
       title: selected.title,
       episodeId: episode.episodeId,
+      ...(remote ? { remote: true as const } : {}),
       ...(item.number === null ? {} : { number: item.number }),
     });
     setMessage(
       opened?.error ??
-        'Selecciona un archivo autorizado en la ventana de reproducción.',
+        (remote
+          ? 'Elige una fuente disponible en el reproductor de StruchKai.'
+          : 'Selecciona un archivo autorizado en la ventana de reproducción.'),
     );
   }
+  const isDirectProvider = (id: string) =>
+    providers.some(
+      (p) =>
+        p.id === id &&
+        p.settings.enabled &&
+        p.capabilities.includes('playback') &&
+        p.usagePolicy.allowsPlayback,
+    );
   const available = providers.filter(
     (item) =>
       item.capabilities.includes('metadata') &&
@@ -809,26 +820,32 @@ export function Catalog({
                       {kind === 'anime' && (
                         <button
                           onClick={() =>
-                            void catalog<PlaybackOffer>('playback', {
-                              provider: selected.source.provider,
-                              id: item.id,
-                            })
-                              .then((offer) =>
-                                setMessage(
-                                  offer.reason ??
-                                    'Sin fuente de reproducción autorizada para este episodio.',
-                                ),
-                              )
-                              .catch((error) =>
-                                setMessage(
-                                  error instanceof Error
-                                    ? error.message
-                                    : 'No se pudieron consultar las fuentes',
-                                ),
-                              )
+                            isDirectProvider(selected.source.provider)
+                              ? void openRelease(item, true).catch(() =>
+                                  setMessage('No se pudo abrir el reproductor'),
+                                )
+                              : void catalog<PlaybackOffer>('playback', {
+                                  provider: selected.source.provider,
+                                  id: item.id,
+                                })
+                                  .then((offer) =>
+                                    setMessage(
+                                      offer.reason ??
+                                        'Sin fuente de reproducción autorizada para este episodio.',
+                                    ),
+                                  )
+                                  .catch((error) =>
+                                    setMessage(
+                                      error instanceof Error
+                                        ? error.message
+                                        : 'No se pudieron consultar las fuentes',
+                                    ),
+                                  )
                           }
                         >
-                          Consultar fuentes remotas
+                          {isDirectProvider(selected.source.provider)
+                            ? 'Elegir fuente y reproducir'
+                            : 'Consultar fuentes remotas'}
                         </button>
                       )}
                       {item.credits.length

@@ -66,6 +66,30 @@ const operation = (summary: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 export const playbackPaths = {
+  '/v1/playback/sources/{id}': {
+    get: operation(
+      'Resolver variantes directas autorizadas del episodio canónico',
+      {
+        parameters: [
+          parameter('id', uuid),
+          {
+            name: 'refresh',
+            in: 'query',
+            schema: { type: 'string', enum: ['true'] },
+          },
+        ],
+        responses: {
+          200: {
+            description:
+              'DirectMediaSource[] con archivo MP4, servidor, idioma, resolución, licencia y subtítulos. Lista vacía si el episodio carece de una fuente autorizada.',
+          },
+          401: { description: 'Sesión inválida' },
+          403: { description: 'Acceso no permitido' },
+          503: { description: 'Fuente temporalmente no disponible' },
+        },
+      },
+    ),
+  },
   '/v1/playback/progress/{id}': {
     get: operation('Consultar progreso del perfil activo', {
       parameters: [parameter('id', uuid)],

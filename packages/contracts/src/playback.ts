@@ -114,6 +114,7 @@ export function parsePlayerPreferences(input: unknown): PlayerPreferences {
 
 export interface MediaWindowRequest {
   kind: 'player' | 'reader';
+  remote?: true;
   title: string;
   episodeId?: string;
   chapterId?: string;
@@ -129,6 +130,7 @@ export function parseMediaWindowRequest(input: unknown): MediaWindowRequest {
       (k) =>
         ![
           'kind',
+          'remote',
           'title',
           'episodeId',
           'chapterId',
@@ -137,6 +139,10 @@ export function parseMediaWindowRequest(input: unknown): MediaWindowRequest {
         ].includes(k),
     ) ||
     (v.kind !== 'player' && v.kind !== 'reader') ||
+    (v.remote !== undefined &&
+      (v.remote !== true ||
+        v.kind !== 'player' ||
+        v.episodeId === undefined)) ||
     typeof v.title !== 'string' ||
     !v.title.trim() ||
     v.title.length > 200 ||
@@ -153,6 +159,7 @@ export function parseMediaWindowRequest(input: unknown): MediaWindowRequest {
   return {
     kind: v.kind as MediaWindowRequest['kind'],
     title: v.title.trim(),
+    ...(v.remote === true ? { remote: true as const } : {}),
     ...(v.chapterId === undefined ? {} : { chapterId: parseUuid(v.chapterId) }),
     ...(v.episodeId === undefined ? {} : { episodeId: parseUuid(v.episodeId) }),
     ...(v.number === undefined ? {} : { number: v.number as number }),

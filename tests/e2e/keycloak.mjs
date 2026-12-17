@@ -1,3 +1,4 @@
+import { exerciseDirectPlayback } from './direct-playback-live.mjs';
 import assert from 'node:assert/strict';
 import { randomBytes, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -392,6 +393,8 @@ try {
   console.info(
     'Registro, SMTP, TOTP, PKCE y GET /v1/account comprobados con Electron y Keycloak real',
   );
+  if (process.env.STRUCHKAI_TEST_DIRECT_PLAYBACK === 'true')
+    await exerciseDirectPlayback(desktop, window);
   if (process.env.STRUCHKAI_TEST_UPDATE_PROFILE !== 'false') {
     const expected = {
       firstName: 'Perfil actualizado',

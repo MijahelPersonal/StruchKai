@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@struchkai/contracts": "0.0.0",
-    "openid-client": "^6.8.9"
+    "openid-client": "^6.8.9",
+    "@struchkai/providers": "0.0.0",
+    "@struchkai/playback": "0.0.0"
   }
 }

@@ -14,6 +14,7 @@ import {
   type Genre,
   type MediaKind,
   type PlaybackOffer,
+  type DirectMediaSource,
 } from '@struchkai/contracts';
 export interface ProviderContext {
   signal: AbortSignal;
@@ -53,6 +54,10 @@ export interface EpisodeAvailabilityProvider {
   ): Promise<readonly Episode[]>;
 }
 export interface PlaybackProvider {
+  listDirectSources?(
+    episodeId: string,
+    context: ProviderContext,
+  ): Promise<DirectMediaSource[]>;
   describePlayback?(
     episodeId: string,
     context: ProviderContext,

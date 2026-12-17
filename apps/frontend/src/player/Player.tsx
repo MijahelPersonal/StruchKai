@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   parsePlayerPreferences,
   type PlayerPreferences,
   type MediaWindowRequest,
+  type DirectMediaSource,
 } from '@struchkai/contracts';
 import { subtitleToVtt } from '@struchkai/playback';
 import { MediaEngine } from './engine.js';
@@ -14,7 +15,9 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
   const [episodes, setEpisodes] = useState<LocalEpisode[]>([]),
     [index, setIndex] = useState(0),
     [message, setMessage] = useState(
-      'Elige archivos propios o con permiso de reproducción. Las fuentes de metadatos no proporcionan vídeos.',
+      context?.remote
+        ? 'Consultando fuentes del episodio…'
+        : 'Elige archivos propios o con permiso de reproducción.',
     ),
     [position, setPosition] = useState(0),
     [duration, setDuration] = useState(0),
@@ -32,6 +35,14 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
   const [syncRevision, setSyncRevision] = useState(0);
   const autoplayPending = useRef(false);
   const choiceGeneration = useRef(0);
+  const [remoteSources, setRemoteSources] = useState<DirectMediaSource[]>([]);
+  const [sourceId, setSourceId] = useState('');
+  const [loadingSources, setLoadingSources] = useState(false);
+  const remote = remoteSources.find((source) => source.id === sourceId);
+  const remoteSubtitle = remote?.subtitles.find(
+    (track) => track.language === preferences.subtitleLanguage,
+  );
+
   useEffect(() => {
     let live = true;
     void window.struchkaiAuth
@@ -61,10 +72,23 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
       video.current.playbackRate = preferences.speed;
     }
   }, [preferences]);
-  const active = episodes[index];
+  const active = useMemo(
+    () =>
+      remote
+        ? {
+            id: remote.id,
+            name: `${remote.server} · ${remote.language ?? 'Idioma sin informar'} · ${remote.height ? remote.height + 'p' : 'Resolución sin informar'}`,
+            url: remote.url,
+            format: remote.format,
+          }
+        : episodes[index],
+    [remote, episodes, index],
+  );
   const [bindings, setBindings] = useState<Record<string, string>>({});
   const episodeId = active
-    ? (bindings[active.id] ?? (index === 0 ? context?.episodeId : '') ?? '')
+    ? remote
+      ? (context?.episodeId ?? '')
+      : (bindings[active.id] ?? (index === 0 ? context?.episodeId : '') ?? '')
     : '';
   const saveRef = useRef<() => Promise<void>>(async () => {});
   useEffect(
@@ -205,6 +229,63 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     }
     return () => engine.current?.destroy();
   }, [active]);
+  const loadSources = useRef<(refresh?: boolean) => Promise<void>>(
+    async () => {},
+  );
+  loadSources.current = async (refresh = false) => {
+    const generation = ++choiceGeneration.current;
+    if (refresh && remote) {
+      video.current?.pause();
+      await saveRef.current();
+    }
+    if (generation !== choiceGeneration.current) return;
+    setLoadingSources(true);
+    setMessage('Consultando fuentes del episodio…');
+    try {
+      const reply = await window.struchkaiAuth?.run(
+        'player-sources',
+        refresh ? true : undefined,
+      );
+      if (generation !== choiceGeneration.current) return;
+      if (reply?.error) throw new Error(reply.error);
+      const sources = Array.isArray(reply?.data)
+        ? (reply.data as DirectMediaSource[])
+        : [];
+      if (refresh && sources.some((source) => source.id === sourceId))
+        autoplayPending.current = true;
+      setRemoteSources(sources);
+      setMessage(
+        sources.length
+          ? 'Selecciona una versión disponible.'
+          : 'No hay fuentes directas autorizadas para este episodio.',
+      );
+    } catch (error) {
+      if (generation === choiceGeneration.current)
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : 'No se pudieron consultar las fuentes',
+        );
+    } finally {
+      if (generation === choiceGeneration.current) setLoadingSources(false);
+    }
+  };
+  useEffect(() => {
+    if (context?.remote) void loadSources.current();
+    return () => {
+      choiceGeneration.current++;
+    };
+  }, [context?.episodeId, context?.remote]);
+  async function selectSource(value: string) {
+    const generation = ++choiceGeneration.current;
+    video.current?.pause();
+    await saveRef.current();
+    if (generation !== choiceGeneration.current) return;
+    setLoadingSources(false);
+    setEpisodes([]);
+    autoplayPending.current = Boolean(value);
+    setSourceId(value);
+  }
   async function choose(files: File[]) {
     const generation = ++choiceGeneration.current;
     video.current?.pause();
@@ -214,6 +295,8 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
     engine.current?.destroy();
     cleanup.current();
     setEpisodes([]);
+    setSourceId('');
+    setLoadingSources(false);
     setBindings({});
     let revoke = () => {};
     try {
@@ -258,13 +341,72 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
       >
         Releer progreso central
       </button>
-      <p>
-        Fuente: archivos locales autorizados por el usuario. Las fuentes del
-        catálogo solo ofrecen metadatos; no hay reproducción remota autorizada.
-      </p>
+      {context?.remote && (
+        <>
+          <label>
+            Servidor, idioma y calidad{' '}
+            <select
+              value={sourceId}
+              disabled={loadingSources || !remoteSources.length}
+              onChange={(event) => void selectSource(event.target.value)}
+            >
+              <option value="">Seleccionar fuente</option>
+              {remoteSources.map((source) => (
+                <option key={source.id} value={source.id}>
+                  {source.server} · {source.language ?? 'Idioma sin informar'} ·{' '}
+                  {source.height
+                    ? source.height + 'p'
+                    : 'Resolución sin informar'}
+                </option>
+              ))}
+            </select>
+          </label>{' '}
+          <button
+            disabled={loadingSources}
+            onClick={() => void loadSources.current(true)}
+          >
+            Actualizar fuentes
+          </button>
+          {remote && (
+            <p>
+              {remote.attribution} ·{' '}
+              {remote.licenseUrl.includes('/3.0/')
+                ? 'CC BY-SA 3.0'
+                : 'CC BY-SA 4.0'}
+            </p>
+          )}
+          {remote && remote.subtitles.length > 0 && (
+            <label>
+              Subtítulos disponibles{' '}
+              <select
+                value={remoteSubtitle?.language ?? ''}
+                onChange={(event) =>
+                  setPreferences({
+                    ...preferences,
+                    subtitleLanguage: event.target.value || null,
+                  })
+                }
+              >
+                <option value="">Desactivados</option>
+                {remote.subtitles.map((track) => (
+                  <option key={track.language} value={track.language}>
+                    {new Intl.DisplayNames(['es'], { type: 'language' }).of(
+                      track.language,
+                    ) ?? track.language}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </>
+      )}
       <button
         disabled={!active}
         onClick={() => {
+          if (remote) {
+            void loadSources.current(true);
+            return;
+          }
           if (active) {
             engine.current?.load(active.url, active.format);
             setMessage('Fuente local recargada. Pulsa reproducir.');
@@ -294,7 +436,9 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
         ID del episodio del catálogo para guardar progreso{' '}
         <input
           value={episodeId}
-          disabled={!active || Boolean(index === 0 && context?.episodeId)}
+          disabled={
+            !active || Boolean(remote || (index === 0 && context?.episodeId))
+          }
           onChange={(event) => {
             if (active)
               setBindings({ ...bindings, [active.id]: event.target.value });
@@ -307,6 +451,7 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
         controls
         playsInline
         preload="metadata"
+        crossOrigin={remote ? 'anonymous' : undefined}
         aria-label="Vídeo"
         style={{ width: '100%', maxHeight: 520, background: '#111' }}
         onTimeUpdate={() => setPosition(video.current?.currentTime ?? 0)}
@@ -338,7 +483,7 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
           )
         }
         onEnded={() => {
-          if (auto && index + 1 < episodes.length) {
+          if (!remote && auto && index + 1 < episodes.length) {
             autoplayPending.current = true;
             setIndex(index + 1);
           }
@@ -352,7 +497,17 @@ export function Player({ context }: { context?: MediaWindowRequest }) {
           if (event.key === 'ArrowLeft') seek(-10);
         }}
       >
-        {subtitle && (
+        {remoteSubtitle && (
+          <track
+            key={remoteSubtitle.url}
+            kind="subtitles"
+            src={remoteSubtitle.url}
+            srcLang={remoteSubtitle.language}
+            label={remoteSubtitle.language}
+            default
+          />
+        )}
+        {subtitle && !remoteSubtitle && (
           <track
             key={subtitle}
             kind="subtitles"

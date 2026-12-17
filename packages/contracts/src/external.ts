@@ -96,7 +96,7 @@ export interface ExternalRelease {
   publishedAt: string | null;
   updatedAt: string | null;
   availability: 'announced' | 'published' | 'unknown';
-  playback: 'unavailable';
+  playback: 'unavailable' | 'unresolved';
   externalUrl: string | null;
   credits: string[];
   source: Provenance;
@@ -382,8 +382,10 @@ export function isProviderAttributionUrl(value: string): boolean {
         /^\/shows\/[1-9][0-9]*(?:\/[a-z0-9-]+)?$/.test(u.pathname)) ||
       (u.hostname === 'www.mangaupdates.com' &&
         /^\/series\/[a-z0-9]+(?:\/[a-z0-9-]+)?$/.test(u.pathname)) ||
+      (u.hostname === 'morevnaproject.org' &&
+        /^\/anime\/(?:episode-[1-9][0-9]{0,3}\/)?$/.test(u.pathname)) ||
       (u.hostname === 'creativecommons.org' &&
-        u.pathname === '/licenses/by-sa/4.0/')
+        /^\/licenses\/by-sa\/(?:3\.0|4\.0)\/$/.test(u.pathname))
     );
   } catch {
     return false;

@@ -226,3 +226,5 @@ export function parseLibraryUpdate(input: unknown): LibraryUpdate {
     throw new ContractError('INVALID_PARAMETERS', 'Indica status o favorite');
   return { status, favorite };
 }
+
+export * from './direct-media.js';

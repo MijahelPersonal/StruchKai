@@ -1,3 +1,4 @@
+import { createMorevnaProvider } from './morevna.js';
 import { createANNProvider } from './ann.js';
 import { createAdditionalProvider } from './additional.js';
 import { MangaDexReader } from './reader.js';
@@ -375,7 +376,8 @@ export function createRemoteProvider(
     | 'anilist'
     | 'tvmaze'
     | 'mangaupdates'
-    | 'ann',
+    | 'ann'
+    | 'morevna',
   options: {
     wire?: Wire;
     fixtureMode?: boolean;
@@ -384,6 +386,7 @@ export function createRemoteProvider(
     timeoutMs?: number;
   } = {},
 ): RemoteAdapter {
+  if (provider === 'morevna') return createMorevnaProvider(options);
   if (provider === 'ann') return createANNProvider(options);
   if (provider === 'tvmaze' || provider === 'mangaupdates')
     return createAdditionalProvider(provider, options);
