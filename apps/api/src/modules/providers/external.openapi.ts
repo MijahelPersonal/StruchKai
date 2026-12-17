@@ -15,7 +15,18 @@ const parameter = (name: string, schema: unknown, where = 'query') => ({
 });
 const provider = parameter(
   'provider',
-  { type: 'string', enum: ['kitsu', 'mangadex', 'jikan', 'anilist'] },
+  {
+    type: 'string',
+    enum: [
+      'kitsu',
+      'mangadex',
+      'jikan',
+      'anilist',
+      'tvmaze',
+      'mangaupdates',
+      'ann',
+    ],
+  },
   'path',
 );
 const kind = parameter(
@@ -110,6 +121,34 @@ const releases = [
 ];
 export const externalOpenApi = {
   paths: {
+    '/v1/external/search/{kind}': {
+      get: {
+        summary:
+          'Búsqueda con prioridades y fallback; mode=all agrega páginas por fuente sin inventar un total global',
+        parameters: [
+          kind,
+          ...paging,
+          parameter('q', text),
+          parameter('mode', {
+            type: 'string',
+            enum: ['fallback', 'all'],
+            default: 'fallback',
+          }),
+          parameter('providers', {
+            type: 'string',
+            description:
+              'IDs separados por coma; menor priority tiene precedencia',
+          }),
+        ],
+        responses: {
+          200: {
+            description:
+              'FederatedPage: items normalizados con procedencia/licencia, sources con estado, total=null, limit por fuente',
+          },
+          ...errors,
+        },
+      },
+    },
     '/v1/external/providers': {
       get: operation(
         'Listar fuentes, condiciones, cuotas y estado observado sin consultas remotas',

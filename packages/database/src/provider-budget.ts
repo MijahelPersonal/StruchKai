@@ -1,5 +1,6 @@
 import type { createDatabase } from './index.js';
 import { ProviderError, secureWire, type Wire } from '@struchkai/providers';
+import { setTimeout as pause } from 'node:timers/promises';
 
 type Connection = ReturnType<typeof createDatabase>;
 export async function reserveProviderRequest(
@@ -57,16 +58,36 @@ export function coordinatedWire(
 ): Wire {
   return async (url, body, signal) => {
     signal.throwIfAborted();
-    await reserveProviderRequest(connection, slug, intervalMs, perMinute);
+    // Local pacing starts before DNS/SQL; the shared clock can be a few ms
+    // later. Wait outside the transaction instead of reporting a false outage.
+    const deadline = Date.now() + 4000;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await reserveProviderRequest(connection, slug, intervalMs, perMinute);
+        break;
+      } catch (e) {
+        if (
+          !(e instanceof ProviderError) ||
+          e.reason !== 'rate_limited' ||
+          attempt >= 2 ||
+          e.retryAfterSeconds <= 0 ||
+          Date.now() + e.retryAfterSeconds * 1000 > deadline
+        )
+          throw e;
+        await pause(e.retryAfterSeconds * 1000, undefined, { signal });
+      }
+    }
     const result = await wire(url, body, signal);
-    if (result.status === 429) {
+    if (result.status === 429 || result.status === 503) {
       const header = result.headers['retry-after'];
       const seconds =
         header && /^\d+$/.test(header)
           ? Number(header)
           : header
             ? Math.ceil((Date.parse(header) - Date.now()) / 1000)
-            : 60;
+            : result.status === 503
+              ? 3
+              : 60;
       await connection.pool.query(
         "UPDATE provider_budgets SET blocked_until=greatest(blocked_until,clock_timestamp()+$2*interval '1 second') WHERE slug=$1",
         [slug, Math.max(1, Number.isFinite(seconds) ? seconds : 60)],

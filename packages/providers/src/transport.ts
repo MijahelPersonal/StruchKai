@@ -34,6 +34,9 @@ const allowedHosts = new Set([
   'api.mangadex.org',
   'graphql.anilist.co',
   'kitsu.app',
+  'cdn.animenewsnetwork.com',
+  'api.tvmaze.com',
+  'api.mangaupdates.com',
 ]);
 export function validateProviderUrl(value: string): URL {
   const url = new URL(value);
@@ -74,6 +77,8 @@ const imageHosts = new Set([
   'media.kitsu.app',
   'media.kitsu.io',
   's4.anilist.co',
+  'static.tvmaze.com',
+  'cdn.mangaupdates.com',
 ]);
 async function pinnedRequest(
   url: URL,
@@ -119,7 +124,8 @@ async function pinnedRequest(
         lookup: (_host, _options, callback) =>
           callback(null, address.address, address.family),
         headers: {
-          'User-Agent': 'StruchKai/0.1 (personal catalog; on-demand)',
+          'User-Agent':
+            'StruchKai/0.1 (+https://github.com/MijahelPersonal/StruchKai)',
           Accept: image
             ? 'image/jpeg,image/png,image/webp'
             : url.hostname === 'kitsu.app'
@@ -154,7 +160,10 @@ async function pinnedRequest(
           let parsed: unknown = image ? Buffer.concat(chunks) : null;
           if (!image)
             try {
-              parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+              parsed =
+                url.hostname === 'cdn.animenewsnetwork.com'
+                  ? { xml: Buffer.concat(chunks).toString('utf8') }
+                  : JSON.parse(Buffer.concat(chunks).toString('utf8'));
             } catch {
               /* Status handling does not require an error body. */
             }
@@ -291,18 +300,20 @@ export class ProviderTransport {
           await this.pause(250, signal);
           continue;
         }
-        if (reply.status === 429) {
+        if (reply.status === 429 || reply.status === 503) {
           const raw = reply.headers['retry-after'];
           const seconds =
             raw && /^\d+$/.test(raw)
               ? Number(raw)
               : raw
                 ? Math.ceil((Date.parse(raw) - now) / 1000)
-                : 60;
+                : reply.status === 503
+                  ? 3
+                  : 60;
           this.cooldown =
             now + Math.max(1, Number.isFinite(seconds) ? seconds : 60) * 1000;
           throw new ProviderError(
-            'rate_limited',
+            reply.status === 503 ? 'offline' : 'rate_limited',
             Math.ceil((this.cooldown - now) / 1000),
           );
         }

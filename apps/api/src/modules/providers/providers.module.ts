@@ -54,7 +54,15 @@ function fixtureRegistry(database: Database) {
       usagePolicy: policy,
     },
   });
-  for (const provider of ['jikan', 'mangadex', 'kitsu', 'anilist'] as const)
+  for (const provider of [
+    'jikan',
+    'mangadex',
+    'kitsu',
+    'anilist',
+    'tvmaze',
+    'mangaupdates',
+    'ann',
+  ] as const)
     registry.register(
       createRemoteProvider(
         provider,
@@ -63,12 +71,20 @@ function fixtureRegistry(database: Database) {
               wire: coordinatedWire(
                 database.connection,
                 provider,
-                provider === 'kitsu'
-                  ? 1000
-                  : provider === 'mangadex'
-                    ? 400
-                    : 2100,
-                provider === 'kitsu' ? 50 : provider === 'mangadex' ? 100 : 25,
+                provider === 'tvmaze' || provider === 'mangaupdates'
+                  ? 1100
+                  : provider === 'kitsu'
+                    ? 1000
+                    : provider === 'mangadex'
+                      ? 400
+                      : 2100,
+                provider === 'tvmaze' || provider === 'mangaupdates'
+                  ? 30
+                  : provider === 'kitsu'
+                    ? 50
+                    : provider === 'mangadex'
+                      ? 100
+                      : 25,
               ),
             }
           : {},

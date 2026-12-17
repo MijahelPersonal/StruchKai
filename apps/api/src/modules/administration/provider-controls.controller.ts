@@ -29,7 +29,8 @@ export class ProviderControlsController {
       slug: string;
       operator_disabled: boolean;
       control_version: number;
-    }>('SELECT slug,operator_disabled,control_version FROM providers');
+      priority: number;
+    }>('SELECT slug,operator_disabled,control_version,priority FROM providers');
     return this.registry.list().flatMap((d) => {
       const a = this.registry.find(d.id)!,
         r = records.rows.find((v) => v.slug === d.id);
@@ -42,6 +43,7 @@ export class ProviderControlsController {
               configuredEnabled: a.settings.enabled,
               enabled: a.settings.enabled && !r?.operator_disabled,
               controlVersion: r?.control_version ?? 0,
+              priority: r?.priority ?? 100,
               reason: a.settings.reason ?? null,
             },
           ]
@@ -62,8 +64,15 @@ export class ProviderControlsController {
       throw new ContractError('INVALID_PARAMETERS', 'Configuración inválida');
     const b = body as Record<string, unknown>;
     if (
-      Object.keys(b).some((k) => !['enabled', 'expectedVersion'].includes(k)) ||
-      typeof b.enabled !== 'boolean'
+      Object.keys(b).some(
+        (k) => !['enabled', 'priority', 'expectedVersion'].includes(k),
+      ) ||
+      (b.enabled !== undefined && typeof b.enabled !== 'boolean') ||
+      (b.priority !== undefined &&
+        (!Number.isInteger(b.priority) ||
+          Number(b.priority) < 0 ||
+          Number(b.priority) > 1000)) ||
+      (b.enabled === undefined && b.priority === undefined)
     )
       throw new ContractError('INVALID_PARAMETERS', 'Configuración inválida');
     const version = parseVersion(b.expectedVersion);
@@ -79,8 +88,14 @@ export class ProviderControlsController {
     try {
       await client.query('BEGIN');
       const result = await client.query(
-        'UPDATE providers SET operator_disabled=$2,enabled=$3,control_version=control_version+1,control_updated_at=now() WHERE slug=$1 AND control_version=$4 RETURNING slug AS id,enabled,control_version AS version',
-        [id, !b.enabled, b.enabled && adapter.settings.enabled, version],
+        'UPDATE providers SET operator_disabled=CASE WHEN $2::boolean IS NULL THEN operator_disabled ELSE NOT $2 END,enabled=CASE WHEN $2::boolean IS NULL THEN enabled ELSE $2 AND $5 END,priority=coalesce($3::integer,priority),control_version=control_version+1,control_updated_at=now() WHERE slug=$1 AND control_version=$4 RETURNING slug AS id,enabled,priority,control_version AS version',
+        [
+          id,
+          b.enabled ?? null,
+          b.priority ?? null,
+          version,
+          adapter.settings.enabled,
+        ],
       );
       if (!result.rowCount)
         throw new ApiFailure(
@@ -90,10 +105,7 @@ export class ProviderControlsController {
         );
       await client.query(
         "INSERT INTO audit_logs(actor_id,action,outcome) VALUES($1,$2,'success')",
-        [
-          actor.userId,
-          'provider_' + (b.enabled ? 'enabled:' : 'disabled:') + id,
-        ],
+        [actor.userId, 'provider_control_updated:' + id],
       );
       await client.query('COMMIT');
       return result.rows[0];

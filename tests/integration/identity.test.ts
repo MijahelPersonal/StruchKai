@@ -472,6 +472,32 @@ test(
         ).status,
         200,
       );
+      const latest = await (await call('admin/providers', a)).json();
+      const m = latest.find((v: { id: string }) => v.id === 'mangadex');
+      assert.equal(
+        (
+          await call('admin/providers/mangadex', a, 'PATCH', {
+            priority: 10,
+            expectedVersion: m.controlVersion,
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (await (await call('admin/providers', a)).json()).find(
+          (v: { id: string }) => v.id === 'mangadex',
+        ).priority,
+        10,
+      );
+      assert.equal(
+        (
+          await call('admin/providers/mangadex', a, 'PATCH', {
+            priority: -1,
+            expectedVersion: m.controlVersion + 1,
+          })
+        ).status,
+        400,
+      );
       const blocked = controls.find((v: { id: string }) => v.id === 'anilist');
       assert.equal(
         (
@@ -484,7 +510,7 @@ test(
       );
     } finally {
       await owner.pool.query(
-        "UPDATE providers SET operator_disabled=false,enabled=true WHERE slug='mangadex'",
+        "UPDATE providers SET operator_disabled=false,enabled=true,priority=100 WHERE slug='mangadex'",
       );
       await owner.pool.query(
         "DELETE FROM user_roles WHERE user_id IN(SELECT id FROM users WHERE issuer=$1 AND subject='alex')",

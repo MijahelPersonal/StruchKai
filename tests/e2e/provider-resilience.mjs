@@ -65,3 +65,50 @@ try {
 } finally {
   mock.restoreAll();
 }
+
+const failoverRegistry = new ProviderRegistry();
+failoverRegistry.register(
+  createRemoteProvider('tvmaze', {
+    minimumIntervalMs: 0,
+    wire: async () => ({
+      status: 503,
+      headers: { 'retry-after': '30' },
+      body: null,
+    }),
+  }),
+);
+failoverRegistry.register(
+  createRemoteProvider('kitsu', {
+    minimumIntervalMs: 0,
+    wire: async () => ({
+      status: 200,
+      headers: {},
+      body: {
+        data: [{ id: '1', attributes: { canonicalTitle: 'Cowboy Bebop' } }],
+        meta: { count: 1 },
+        links: { next: null },
+      },
+    }),
+  }),
+);
+const failoverService = new ExternalService(failoverRegistry, {
+  connection: undefined,
+});
+const fallback = await failoverService.federatedSearch('anime', {
+  providers: 'tvmaze,kitsu',
+  q: 'Cowboy Bebop',
+  mode: 'fallback',
+  limit: '8',
+});
+assert.equal(fallback.items[0].source.provider, 'kitsu');
+assert.deepEqual(
+  fallback.sources.map((s) => s.state),
+  ['failed', 'ok'],
+);
+assert.equal(fallback.total, null);
+await assert.rejects(
+  failoverService.federatedSearch('anime', { providers: 'anilist', q: 'x' }),
+);
+console.info(
+  'Fallback: caída de TVmaze conserva búsqueda Kitsu, procedencia y fallos explícitos; sin fusionar obras por título.',
+);

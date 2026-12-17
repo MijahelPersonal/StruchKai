@@ -132,3 +132,10 @@ export class ProviderRegistry {
 }
 
 export * from './reader.js';
+export {
+  normalizeTVMaze,
+  normalizeMangaUpdates,
+  isTVMazeAnime,
+} from './additional.js';
+
+export { parseANN, normalizeANN } from './ann.js';

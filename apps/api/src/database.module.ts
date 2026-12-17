@@ -23,6 +23,7 @@ export class Database implements OnApplicationShutdown {
   async check() {
     if (this.connection) {
       await this.db.execute(sql`select 1 from library_entries limit 0`);
+      await this.db.execute(sql`select season from anime_episodes limit 0`);
       await this.db.execute(sql`select version from watch_progress limit 0`);
       await this.db.execute(
         sql`select preferences_version from user_profiles limit 0`,
@@ -37,7 +38,7 @@ export class Database implements OnApplicationShutdown {
         sql`select version,external_chapter_id,updated_at from reading_progress limit 0`,
       );
       await this.db.execute(
-        sql`select operator_disabled,control_version from providers limit 0`,
+        sql`select operator_disabled,control_version,priority from providers limit 0`,
       );
     }
   }

@@ -57,6 +57,13 @@
       "when": 1797370300000,
       "tag": "0007_provider_controls",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797370400000,
+      "tag": "0008_provider_priority_seasons",
+      "breakpoints": true
     }
   ]
 }

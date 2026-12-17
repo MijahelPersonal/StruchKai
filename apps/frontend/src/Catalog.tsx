@@ -100,6 +100,7 @@ export function Catalog({
   const [language, setLanguage] = useState('es');
   const query = useRef<Record<string, string>>({});
   const generation = useRef(0);
+  const federated = useRef(false);
   const current = providers.find((item) => item.id === provider);
   useEffect(() => {
     void catalog<ExternalProviderSummary[]>('providers')
@@ -171,12 +172,15 @@ export function Catalog({
         'Selecciona un archivo autorizado en la ventana de reproducción.',
     );
   }
-  const available = providers.filter((item) =>
-    item.settings.kinds.includes(kind),
+  const available = providers.filter(
+    (item) =>
+      item.capabilities.includes('metadata') &&
+      item.settings.kinds.includes(kind),
   );
   function change(nextKind: MediaKind, nextProvider?: string) {
     generation.current++;
     setKind(nextKind);
+    federated.current = false;
     setProvider(nextProvider ?? (nextKind === 'anime' ? 'kitsu' : 'mangadex'));
     setGenres([]);
     setResults(null);
@@ -214,11 +218,14 @@ export function Catalog({
     setSelected(null);
     setReleases(null);
     try {
-      const value = await catalog<ExternalPage<ExternalTitle>>('search', {
-        provider,
-        kind,
-        query: { ...query.current, page: String(page), limit: '8' },
-      });
+      const value = await catalog<ExternalPage<ExternalTitle>>(
+        federated.current ? 'federatedSearch' : 'search',
+        {
+          ...(federated.current ? {} : { provider }),
+          kind,
+          query: { ...query.current, page: String(page), limit: '8' },
+        },
+      );
       if (token === generation.current) setResults(value);
     } catch (error) {
       if (token === generation.current)
@@ -234,14 +241,22 @@ export function Catalog({
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    configureSearch(event.currentTarget, false);
+  }
+  function configureSearch(element: HTMLFormElement, useAlternatives: boolean) {
+    federated.current = useAlternatives;
+    const form = new FormData(element);
     query.current = {};
     for (const key of ['q', 'genre', 'year', 'season', 'status', 'sort']) {
       const value = form.get(key);
       if (typeof value === 'string' && value.trim())
         query.current[key] = value.trim();
     }
-    setListing('Resultados de búsqueda');
+    setListing(
+      useAlternatives
+        ? 'Búsqueda con alternativas disponibles'
+        : 'Resultados de búsqueda',
+    );
     void search();
   }
   async function publications(
@@ -277,7 +292,9 @@ export function Catalog({
         query: {
           page: String(page),
           limit: '8',
-          ...(title.kind === 'manga' ? { language: preferredLanguage } : {}),
+          ...(title.source.provider === 'mangadex'
+            ? { language: preferredLanguage }
+            : {}),
         },
       },
     );
@@ -550,6 +567,16 @@ export function Catalog({
             </label>{' '}
             <button disabled={busy || !current?.settings.enabled}>
               Buscar
+            </button>{' '}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(event) => {
+                const form = event.currentTarget.form;
+                if (form) configureSearch(form, true);
+              }}
+            >
+              Buscar con alternativas
             </button>
           </form>
         </>
@@ -658,6 +685,38 @@ export function Catalog({
             {selected.source.fetchedAt} · Actualización en origen:{' '}
             {selected.updatedAt ?? 'No proporcionada'}
           </p>
+          {selected.license && (
+            <p>
+              {selected.license.attribution} ·{' '}
+              <a
+                href={selected.source.url}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                Fuente
+              </a>{' '}
+              ·{' '}
+              <a
+                href={selected.license.url}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                Licencia de datos
+              </a>
+            </p>
+          )}
+          {selected.source.provider === 'mangaupdates' && (
+            <p>
+              Datos MangaUpdates ·{' '}
+              <a
+                href={selected.source.url}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                Fuente MangaUpdates
+              </a>
+            </p>
+          )}
           {selected.cache?.stale && (
             <p>
               La fuente está caída o los datos vencieron: ficha recuperada de la
@@ -725,10 +784,13 @@ export function Catalog({
               <ol className="release-list">
                 {[...releases.items]
                   .sort(
-                    (a, b) => (a.number ?? Infinity) - (b.number ?? Infinity),
+                    (a, b) =>
+                      (a.season ?? 1) - (b.season ?? 1) ||
+                      (a.number ?? Infinity) - (b.number ?? Infinity),
                   )
                   .map((item) => (
                     <li key={item.id}>
+                      {item.season !== undefined ? `T${item.season} · ` : ''}
                       {item.number ?? 'Sin número'} ·{' '}
                       {item.title ?? 'Sin título'} · {item.availability} ·{' '}
                       {item.language ?? 'Idioma no informado'} ·{' '}

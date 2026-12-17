@@ -1,11 +1,13 @@
 import {
   BrowserWindow,
+  shell,
   ipcMain,
   type IpcMainInvokeEvent,
   type Session,
 } from 'electron';
 import {
   parseMediaWindowRequest,
+  isProviderAttributionUrl,
   type MediaWindowRequest,
 } from '@struchkai/contracts';
 import { fileURLToPath } from 'node:url';
@@ -88,7 +90,11 @@ export class WindowManager {
         webSecurity: true,
       },
     });
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      if (role === 'main' && isProviderAttributionUrl(url))
+        void shell.openExternal(url).catch(() => undefined);
+      return { action: 'deny' };
+    });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.on('closed', () => {
       if (this.entries.get(role)?.window === window) this.entries.delete(role);

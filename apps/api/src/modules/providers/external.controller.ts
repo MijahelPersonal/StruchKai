@@ -4,6 +4,12 @@ import { ExternalService } from './external.service.js';
 @Controller('v1/external')
 export class ExternalController {
   constructor(private readonly service: ExternalService) {}
+  @Get('search/:kind') federatedSearch(
+    @Param('kind') kind: unknown,
+    @Query() params: unknown,
+  ) {
+    return this.service.federatedSearch(kind, params);
+  }
   @Get('providers') providers() {
     return this.service.listProviders();
   }
@@ -24,6 +30,12 @@ export class ExternalController {
     @Param('kind') kind: unknown,
   ) {
     return this.service.genres(provider, kind);
+  }
+  @Get(':provider/playback/:episodeId') playback(
+    @Param('provider') provider: unknown,
+    @Param('episodeId') id: unknown,
+  ) {
+    return this.service.playback(provider, id);
   }
   @Get(':provider/:kind/:id') detail(
     @Param('provider') provider: unknown,
@@ -70,11 +82,5 @@ export class ExternalController {
     response.setHeader('Cache-Control', 'private, max-age=300');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.end(result.bytes);
-  }
-  @Get(':provider/playback/:episodeId') playback(
-    @Param('provider') provider: unknown,
-    @Param('episodeId') id: unknown,
-  ) {
-    return this.service.playback(provider, id);
   }
 }

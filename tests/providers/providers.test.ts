@@ -252,11 +252,11 @@ test('Timeout acotado incluso si el transporte ignora AbortSignal', async () => 
     (error) => error instanceof ProviderError && error.reason === 'timeout',
   );
 });
-test('Caída reintenta una vez; redirecciones no se siguen', async () => {
+test('HTTP 500 reintenta una vez; redirecciones no se siguen', async () => {
   let calls = 0;
   const down = new ProviderTransport(0, 100, async () => {
     calls++;
-    return { status: 503, headers: {}, body: null };
+    return { status: 500, headers: {}, body: null };
   });
   await assert.rejects(
     down.json('https://api.jikan.moe/v4/anime/1', AbortSignal.timeout(2000)),

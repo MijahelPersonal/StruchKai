@@ -1,3 +1,5 @@
+import { createANNProvider } from './ann.js';
+import { createAdditionalProvider } from './additional.js';
 import { MangaDexReader } from './reader.js';
 import type {
   CatalogTitle,
@@ -64,6 +66,8 @@ export function imageUrl(value: unknown): string | null {
         'media.kitsu.app',
         'media.kitsu.io',
         's4.anilist.co',
+        'static.tvmaze.com',
+        'cdn.mangaupdates.com',
       ].includes(url.hostname)
       ? url.href
       : null;
@@ -364,7 +368,14 @@ export interface RemoteAdapter extends ProviderAdapter {
   transport: ProviderTransport;
 }
 export function createRemoteProvider(
-  provider: 'jikan' | 'mangadex' | 'kitsu' | 'anilist',
+  provider:
+    | 'jikan'
+    | 'mangadex'
+    | 'kitsu'
+    | 'anilist'
+    | 'tvmaze'
+    | 'mangaupdates'
+    | 'ann',
   options: {
     wire?: Wire;
     fixtureMode?: boolean;
@@ -373,6 +384,9 @@ export function createRemoteProvider(
     timeoutMs?: number;
   } = {},
 ): RemoteAdapter {
+  if (provider === 'ann') return createANNProvider(options);
+  if (provider === 'tvmaze' || provider === 'mangaupdates')
+    return createAdditionalProvider(provider, options);
   const urls = {
     jikan: 'https://api.jikan.moe/v4',
     mangadex: 'https://api.mangadex.org',

@@ -39,7 +39,8 @@
     "test:media": "npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/media-formats.mjs",
     "test:player-progress": "npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/progress-window.mjs",
     "test:reader": "npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/reader.mjs",
-    "test:reader:live": "npm run build:shared && npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/reader-live.mjs"
+    "test:reader:live": "npm run build:shared && npm run build -w @struchkai/frontend -w @struchkai/desktop && node tests/e2e/reader-live.mjs",
+    "test:providers:extended:live": "node tests/e2e/providers-extended-live.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -175,6 +175,118 @@ export class ExternalService {
       }),
     );
   }
+  async federatedSearch(kindValue: unknown, params: unknown) {
+    if (!params || typeof params !== 'object' || Array.isArray(params))
+      throw new ContractError('INVALID_PARAMETERS', 'Consulta inválida');
+    const {
+      providers: requested,
+      mode = 'fallback',
+      ...filters
+    } = params as Record<string, unknown>;
+    const kind = parseMediaKind(kindValue);
+    parseExternalQuery(filters, kind);
+    if (mode !== 'fallback' && mode !== 'all')
+      throw new ContractError('INVALID_PARAMETERS', 'Modo inválido');
+    const ids =
+      requested === undefined
+        ? this.registry
+            .list()
+            .filter(
+              (d) =>
+                d.capabilities.includes('metadata') &&
+                this.registry.find(d.id)?.settings?.kinds.includes(kind),
+            )
+            .map((d) => d.id)
+        : typeof requested === 'string'
+          ? requested.split(',')
+          : [];
+    if (!ids.length || ids.length > 8 || new Set(ids).size !== ids.length)
+      throw new ContractError(
+        'INVALID_PARAMETERS',
+        'Lista de proveedores inválida',
+      );
+    for (const id of ids) {
+      const a = this.registry.find(parseId(id));
+      if (!a?.settings?.kinds.includes(kind) || !a.metadata?.searchCatalog)
+        throw new ContractError('INVALID_PARAMETERS', 'Proveedor incompatible');
+    }
+    const ranks = this.database.connection
+      ? (
+          await this.database.connection.pool.query<{
+            slug: string;
+            priority: number;
+          }>('SELECT slug,priority FROM providers')
+        ).rows
+      : [];
+    ids.sort(
+      (a, b) =>
+        (ranks.find((r) => r.slug === a)?.priority ?? 100) -
+        (ranks.find((r) => r.slug === b)?.priority ?? 100),
+    );
+    const sources: Array<{ provider: string; state: string; code?: string }> =
+        [],
+      items: ExternalTitle[] = [],
+      warnings: string[] = [];
+    let hasNextPage = false,
+      successful = 0;
+    for (const id of ids) {
+      if (!(await this.runtimeAvailability(id)).enabled) {
+        sources.push({ provider: id, state: 'disabled' });
+        continue;
+      }
+      try {
+        const page = await this.search(id, kind, filters);
+        successful++;
+        items.push(...page.items);
+        hasNextPage ||= page.hasNextPage;
+        warnings.push(...page.warnings);
+        sources.push({
+          provider: id,
+          state: page.items.length ? 'ok' : 'empty',
+        });
+        if (mode === 'fallback' && page.items.length) break;
+      } catch (e) {
+        if (
+          !(e instanceof ApiFailure) ||
+          ![
+            'PROVIDER_UNAVAILABLE',
+            'INVALID_PARAMETERS',
+            'OPERATION_NOT_ALLOWED',
+          ].includes(e.code)
+        )
+          throw e;
+        sources.push({
+          provider: id,
+          state: e.code === 'INVALID_PARAMETERS' ? 'unsupported' : 'failed',
+          code: e.code,
+        });
+      }
+    }
+    if (!successful)
+      throw new ApiFailure(
+        503,
+        'PROVIDER_UNAVAILABLE',
+        'Ninguna fuente habilitada pudo resolver la consulta; revisa disponibilidad y filtros compatibles',
+      );
+    const query = parseExternalQuery(filters, kind);
+    return {
+      items: deduplicateTitles(items),
+      page: query.page,
+      limit: query.limit,
+      total: null,
+      hasNextPage,
+      warnings: [
+        ...new Set([
+          ...warnings,
+          ...sources
+            .filter((s) => s.state === 'failed' || s.state === 'unsupported')
+            .map((s) => `${s.provider}: ${s.state} (${s.code})`),
+        ]),
+      ],
+      sources,
+      mode,
+    };
+  }
   async genres(provider: unknown, kind: unknown) {
     const adapter = this.adapter(provider),
       parsed = parseMediaKind(kind);
@@ -405,10 +517,11 @@ export class ExternalService {
     episodeId: unknown,
   ): Promise<PlaybackOffer> {
     await this.assertEnabled(parseId(provider));
-    const adapter = this.adapter(provider);
+    const adapter = this.adapter(provider),
+      id = parseId(episodeId);
     return {
       provider: adapter.descriptor.id,
-      episodeId: parseId(episodeId),
+      episodeId: id,
       language: null,
       format: 'unknown',
       availability: 'unavailable',

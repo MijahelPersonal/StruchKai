@@ -49,6 +49,7 @@ export interface Provenance {
 }
 export interface ExternalTitle {
   complete?: boolean;
+  license?: { url: string; attribution: string };
   id: string;
   kind: MediaKind;
   title: string;
@@ -68,6 +69,9 @@ export interface ExternalTitle {
     kitsu?: string;
     anilist?: string;
     mangadex?: string;
+    mangaupdates?: string;
+    tvmaze?: string;
+    imdb?: string;
   };
   relations: Array<{
     type: string;
@@ -81,6 +85,8 @@ export interface ExternalTitle {
   duplicateOf?: string;
 }
 export interface ExternalRelease {
+  season?: number;
+  license?: { url: string; attribution: string };
   id: string;
   mediaId: string;
   number: number | null;
@@ -205,7 +211,9 @@ export function parseExternalId(provider: string, value: unknown): string {
   if (
     provider === 'mangadex'
       ? !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
-      : !/^[1-9][0-9]{0,9}$/.test(id)
+      : provider === 'mangaupdates'
+        ? !/^[1-9][0-9]{0,15}$/.test(id) || !Number.isSafeInteger(Number(id))
+        : !/^[1-9][0-9]{0,9}$/.test(id)
   )
     throw new ContractError(
       'INVALID_PARAMETERS',
@@ -214,6 +222,7 @@ export function parseExternalId(provider: string, value: unknown): string {
   return id;
 }
 export type CatalogAction =
+  | 'federatedSearch'
   | 'playback'
   | 'providers'
   | 'availability'
@@ -245,6 +254,43 @@ export function catalogRequest(action: unknown, input: unknown = {}) {
     throw new ContractError('INVALID_PARAMETERS', 'Campo no admitido');
   if (action === 'providers')
     return { path: '/v1/external/providers', method: 'GET', image: false };
+  if (action === 'federatedSearch') {
+    const kind = parseMediaKind(values.kind);
+    if (
+      !values.query ||
+      typeof values.query !== 'object' ||
+      Array.isArray(values.query)
+    )
+      throw new ContractError('INVALID_PARAMETERS', 'Consulta inválida');
+    const {
+      providers,
+      mode = 'fallback',
+      ...query
+    } = values.query as Record<string, unknown>;
+    parseExternalQuery(query, kind);
+    if (mode !== 'all' && mode !== 'fallback')
+      throw new ContractError('INVALID_PARAMETERS', 'Modo inválido');
+    if (
+      providers !== undefined &&
+      (typeof providers !== 'string' ||
+        providers.length > 200 ||
+        !providers.split(',').every((id) => {
+          parseId(id);
+          return true;
+        }))
+    )
+      throw new ContractError('INVALID_PARAMETERS', 'Proveedores inválidos');
+    const params = new URLSearchParams({
+      ...(query as Record<string, string>),
+      mode,
+      ...(typeof providers === 'string' ? { providers } : {}),
+    });
+    return {
+      path: `/v1/external/search/${kind}?${params}`,
+      method: 'GET',
+      image: false,
+    };
+  }
   const provider = parseId(values.provider);
   if (action === 'availability')
     return {
@@ -303,4 +349,52 @@ export function catalogRequest(action: unknown, input: unknown = {}) {
     'INVALID_PARAMETERS',
     'Operación de catálogo desconocida',
   );
+}
+
+export function isProviderAttributionUrl(value: string): boolean {
+  try {
+    const u = new URL(value);
+    if (
+      u.protocol === 'https:' &&
+      !u.username &&
+      !u.password &&
+      !u.port &&
+      !u.hash &&
+      u.hostname === 'www.animenewsnetwork.com'
+    ) {
+      return (
+        (u.pathname === '/encyclopedia/api.php' && !u.search) ||
+        (/^\/encyclopedia\/(anime|manga)\.php$/.test(u.pathname) &&
+          /^\?id=[1-9][0-9]{0,9}$/.test(u.search))
+      );
+    }
+    if (
+      u.protocol !== 'https:' ||
+      u.username ||
+      u.password ||
+      u.port ||
+      u.search ||
+      u.hash
+    )
+      return false;
+    return (
+      (u.hostname === 'www.tvmaze.com' &&
+        /^\/shows\/[1-9][0-9]*(?:\/[a-z0-9-]+)?$/.test(u.pathname)) ||
+      (u.hostname === 'www.mangaupdates.com' &&
+        /^\/series\/[a-z0-9]+(?:\/[a-z0-9-]+)?$/.test(u.pathname)) ||
+      (u.hostname === 'creativecommons.org' &&
+        u.pathname === '/licenses/by-sa/4.0/')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export interface FederatedPage extends ExternalPage<ExternalTitle> {
+  mode: 'all' | 'fallback';
+  sources: Array<{
+    provider: string;
+    state: 'ok' | 'empty' | 'failed' | 'disabled' | 'unsupported';
+    code?: string;
+  }>;
 }

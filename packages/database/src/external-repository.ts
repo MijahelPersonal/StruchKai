@@ -149,15 +149,19 @@ export class ExternalRepository {
       if (!row) return;
       for (const item of items) {
         await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.parent + ':' + (item.number ?? item.id)},0))`,
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${row.parent + ':' + (kind === 'anime' ? (item.season ?? 1) + ':' : '') + (item.number ?? item.id)},0))`,
         );
+        const seasonFilter =
+          kind === 'anime' ? sql`AND season=${item.season ?? 1}` : sql``;
         const existing = await tx.execute<{ id: string }>(
-          sql`SELECT id FROM ${delivery} WHERE ${fk}=${row.parent}::uuid AND (slug=${item.id} OR number=${item.number}) LIMIT 1`,
+          sql`SELECT id FROM ${delivery} WHERE ${fk}=${row.parent}::uuid AND (slug=${item.id} OR (number=${item.number} ${seasonFilter})) LIMIT 1`,
         );
         let childId = existing.rows[0]?.id;
         if (!childId) {
           const child = await tx.execute<{ id: string }>(
-            sql`INSERT INTO ${delivery}(slug,${fk},number,title) VALUES(${item.id},${row.parent}::uuid,${item.number},${item.title ?? ''}) RETURNING id`,
+            kind === 'anime'
+              ? sql`INSERT INTO anime_episodes(slug,anime_id,number,title,season) VALUES(${item.id},${row.parent}::uuid,${item.number},${item.title ?? ''},${item.season ?? 1}) RETURNING id`
+              : sql`INSERT INTO ${delivery}(slug,${fk},number,title) VALUES(${item.id},${row.parent}::uuid,${item.number},${item.title ?? ''}) RETURNING id`,
           );
           childId = child.rows[0].id;
         }

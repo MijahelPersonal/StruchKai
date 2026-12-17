@@ -37,9 +37,11 @@ export const administrationPaths = {
               schema: {
                 type: 'object',
                 additionalProperties: false,
-                required: ['enabled', 'expectedVersion'],
+                required: ['expectedVersion'],
+                anyOf: [{ required: ['enabled'] }, { required: ['priority'] }],
                 properties: {
                   enabled: { type: 'boolean' },
+                  priority: { type: 'integer', minimum: 0, maximum: 1000 },
                   expectedVersion: {
                     type: 'integer',
                     minimum: 0,
@@ -62,7 +64,7 @@ export const administrationPaths = {
   '/health/ready': {
     get: {
       summary:
-        'Disponibilidad PostgreSQL y columnas requeridas por esquema 0007',
+        'Disponibilidad PostgreSQL y columnas requeridas por esquema 0008',
       responses: {
         200: { description: 'Listo' },
         503: {
